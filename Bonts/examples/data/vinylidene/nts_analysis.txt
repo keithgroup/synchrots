@@ -1,0 +1,133 @@
+==============================================================================
+  ROHF/6-31G* -> STO-3G    vinylidene -> acetylene    atoms ['C1', 'C2', 'H3', 'H4']
+==============================================================================
+atoms            : 4
+n_TS             : 0.5034
+  forming        : 0.2299  (weight 0.653)
+  breaking       : 0.2735  (weight 0.347)
+n_TS by symmetry : sigma: +0.4487  pi: +0.0547  delta: +0.0000  phi: +0.0000
+  (sum 0.5034; own-channel progress sigma: 0.586  pi: 0.318)
+a_excess         : -0.0084
+  antibonding R  : 0.0369
+  antibonding TS : 0.0078
+  antibonding P  : 0.0172
+antibonding classes:
+  becomes_antibonding      ['C1-H4']
+  loses_antibonding        ['C2-H4', 'H3-H4']
+  persistent_antibonding   ['C2-H3']
+--- imbalance / Hammond (bond orders only) -----------------------
+n_TS                 : 0.50
+per-bond spread      : 0.23   (0 = every bond at the same progress)
+channel progress     : forming 0.35  breaking 0.79  sigma 0.59  pi 0.32
+asynchronicity       : +0.44   (breaking minus forming)
+leading bond         : C1-H4 at 0.79 (weight 0.35);  lagging bond: C1-C2 at 0.19 (weight 0.25)
+Hammond              : imbalanced; channels span 0.47 (pi 0.32 to breaking 0.79). No single TS position exists; the postulate is violated by at least 0.23 for every channel but at most one. n_TS = 0.50 is their weighted mean, not a Hammond position.
+--- sigma channel as its own reaction -----------------------------
+n_TS,sigma (own) : 0.5862   forming 0.2332 (weight 0.552)   breaking 0.3531 (weight 0.448)
+asynchronicity    : +0.365   spread 0.205   Hammond imbalanced (channels span 0.37)
+leading / lagging : C1-H4 0.79  /  C1-C2 -0.10
+a_excess          : -0.0088
+--- pi channel as its own reaction -----------------------------
+n_TS,pi    (own) : 0.3177   forming 0.3177 (weight 1.000)   breaking 0.0000 (weight 0.000)
+asynchronicity    : n/a (one set only)   spread 0.000   Hammond synchronous
+leading / lagging : C1-C2 0.32  /  C1-C2 0.32
+a_excess          : +0.0000
+
+--- bonding contributions (total) --------------------------------
+ bond        dP        dT    ratio   weight  contrib     kind
+C2-H4  0.828384  0.374918 0.452590 0.401495 0.181713  forming
+C1-H4 -0.770332 -0.606744 0.787640 0.347195 0.273464 breaking
+C1-C2  0.652910  0.122714 0.187949 0.249416 0.046878  forming
+C1-H3  0.048660  0.028720 0.590218 0.001385 0.000818  forming
+
+--- n_TS by symmetry class, per bond (additive) ------------------
+ bond     sigma       pi  delta  phi    total
+C1-H4  0.273464 -0.00000   -0.0 -0.0 0.273464
+C2-H4  0.181713  0.00000    0.0  0.0 0.181713
+C1-C2 -0.007803  0.05468    0.0  0.0 0.046878
+
+--- sigma channel, per bond (own reaction) ---------------------------
+ bond        dP        dT     ratio   weight   contrib     kind
+C2-H4  0.828384  0.374918  0.452590 0.518368  0.234608  forming
+C1-H4 -0.770332 -0.606744  0.787640 0.448261  0.353068 breaking
+C1-C2  0.202336 -0.020426 -0.100951 0.030926 -0.003122  forming
+C1-H3  0.048660  0.028720  0.590218 0.001789  0.001056  forming
+
+--- pi channel, per bond (own reaction) ---------------------------
+ bond       dP      dT    ratio  weight  contrib    kind
+C1-C2 0.450572 0.14314 0.317685     1.0 0.317685 forming
+
+--- antibonding contributions ------------------------------------
+ bond                  class    excess      m_R     m_TS      m_P  crossing  crossed_early      BO_R     BO_TS      BO_P
+H3-H4      loses_antibonding -0.005186 0.027214 0.001020 0.000000  0.973528          False -0.027214 -0.001020  0.000740
+C2-H3 persistent_antibonding -0.003220 0.029530 0.017276 0.020138       NaN          False -0.029530 -0.017276 -0.020138
+C1-H4    becomes_antibonding  0.000000 0.000000 0.000000 0.020138  0.973858          False  0.750194  0.143450 -0.020138
+C2-H4      loses_antibonding  0.000000 0.029530 0.000000 0.000000  0.035648          False -0.029530  0.345388  0.798854
+
+==============================================================================
+  PBE/6-31G* -> STO-3G    vinylidene -> acetylene    atoms ['C1', 'C2', 'H3', 'H4']
+==============================================================================
+atoms            : 4
+n_TS             : 0.5153
+  forming        : 0.2436  (weight 0.666)
+  breaking       : 0.2717  (weight 0.334)
+n_TS by symmetry : sigma: +0.4663  pi: +0.0490  delta: +0.0000  phi: +0.0000
+  (sum 0.5153; own-channel progress sigma: 0.606  pi: 0.302)
+a_excess         : -0.0044
+  antibonding R  : 0.0258
+  antibonding TS : 0.0096
+  antibonding P  : 0.0228
+antibonding classes:
+  becomes_antibonding      ['C1-H4']
+  loses_antibonding        ['C2-H4']
+  persistent_antibonding   ['C2-H3']
+--- imbalance / Hammond (bond orders only) -----------------------
+n_TS                 : 0.52
+per-bond spread      : 0.25   (0 = every bond at the same progress)
+channel progress     : forming 0.37  breaking 0.81  sigma 0.61  pi 0.30
+asynchronicity       : +0.45   (breaking minus forming)
+leading bond         : C1-H4 at 0.81 (weight 0.33);  lagging bond: C1-C2 at 0.17 (weight 0.26)
+Hammond              : imbalanced; channels span 0.51 (pi 0.30 to breaking 0.81). No single TS position exists; the postulate is violated by at least 0.26 for every channel but at most one. n_TS = 0.52 is their weighted mean, not a Hammond position.
+--- sigma channel as its own reaction -----------------------------
+n_TS,sigma (own) : 0.6055   forming 0.2552 (weight 0.570)   breaking 0.3504 (weight 0.430)
+asynchronicity    : +0.366   spread 0.216   Hammond imbalanced (channels span 0.37)
+leading / lagging : C1-H4 0.81  /  C1-C2 -0.05
+a_excess          : -0.0046
+--- pi channel as its own reaction -----------------------------
+n_TS,pi    (own) : 0.3018   forming 0.3018 (weight 1.000)   breaking 0.0000 (weight 0.000)
+asynchronicity    : n/a (one set only)   spread 0.000   Hammond synchronous
+leading / lagging : C1-C2 0.30  /  C1-C2 0.30
+a_excess          : +0.0000
+
+--- bonding contributions (total) --------------------------------
+ bond        dP        dT    ratio   weight  contrib     kind
+C2-H4  0.819000  0.405392 0.494984 0.399757 0.197874  forming
+C1-H4 -0.748260 -0.609314 0.814308 0.333683 0.271721 breaking
+C1-C2  0.663956  0.110406 0.166285 0.262729 0.043688  forming
+C1-H3  0.077152  0.038076 0.493519 0.003548 0.001751  forming
+
+--- n_TS by symmetry class, per bond (additive) ------------------
+ bond     sigma        pi  delta  phi    total
+C1-H4  0.271721 -0.000000   -0.0 -0.0 0.271721
+C2-H4  0.197874  0.000000    0.0  0.0 0.197874
+C1-C2 -0.005343  0.049031    0.0  0.0 0.043688
+C1-H3  0.001751  0.000000    0.0  0.0 0.001751
+
+--- sigma channel, per bond (own reaction) ---------------------------
+ bond        dP        dT     ratio   weight   contrib     kind
+C2-H4  0.819000  0.405392  0.494984 0.515471  0.255150  forming
+C1-H4 -0.748260 -0.609314  0.814308 0.430270  0.350373 breaking
+C1-C2  0.253330 -0.013502 -0.053298 0.049318 -0.002629  forming
+C1-H3  0.077152  0.038076  0.493519 0.004574  0.002258  forming
+
+--- pi channel, per bond (own reaction) ---------------------------
+ bond       dP       dT    ratio  weight  contrib    kind
+C1-C2 0.410626 0.123908 0.301754     1.0 0.301754 forming
+
+--- antibonding contributions ------------------------------------
+ bond                  class    excess      m_R     m_TS      m_P  crossing  crossed_early      BO_R     BO_TS      BO_P
+H3-H4                        -0.003905 0.019868 0.000000 0.000000  0.952719          False -0.019868  0.003520  0.000986
+C2-H3 persistent_antibonding -0.000475 0.020232 0.022426 0.026644       NaN          False -0.020232 -0.022426 -0.026644
+C1-H4    becomes_antibonding  0.000000 0.000000 0.000000 0.026644  0.964392          False  0.721616  0.112302 -0.026644
+C2-H4      loses_antibonding  0.000000 0.020232 0.000000 0.000000  0.024703          False -0.020232  0.385160  0.798768
+
