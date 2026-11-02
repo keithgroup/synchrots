@@ -183,3 +183,7 @@ run.
 ## Licence
 
 MIT — see `LICENSE`.
+
+## MinPop reports (October 2026)
+
+`Bonts/gnts` now reads MinPop reports (github.com/BLZ11/minpop) as well as Gaussian logs, and from MinPop `-symmetry` output splits `n_TS` into σ, π, δ and φ contributions that sum to the total. See `Bonts/README.md` and `Bonts/examples/run_minpop_example.py`.
