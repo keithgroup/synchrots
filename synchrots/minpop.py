@@ -1,5 +1,5 @@
 """
-Read MinPop (github.com/BLZ11/minpop) reports.
+Read MinPop (github.com/keithgroup/minpop) reports.
 
 MinPop prints the same "MBS Condensed to atoms (all electrons)" block as
 Gaussian, so the total bond orders come through the Gaussian parser unchanged.

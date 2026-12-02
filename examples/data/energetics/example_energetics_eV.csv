@@ -1,0 +1,13 @@
+rxn,method,reaction_energy_eV,forward_barrier_eV,reverse_barrier_eV,barrier_top_point,flag
+ex01,method A,0.00,1.00,1.00,TS,ok
+ex01,method B,0.02,1.03,1.01,TS,ok
+ex02,method A,-0.80,0.60,1.40,TS,ok
+ex02,method B,-0.78,0.63,1.41,TS,ok
+ex03,method A,0.90,1.60,0.70,TS,ok
+ex03,method B,0.93,1.62,0.69,TS,ok
+ex04,method A,-1.50,0.25,1.75,TS,ok
+ex04,method B,-1.47,0.27,1.74,TS,ok
+ex05,method A,0.40,1.10,0.70,TS,ok
+ex05,method B,0.41,1.08,0.67,image_7,TS_NOT_MAX
+ex06,method A,1.20,1.50,0.30,TS,ok
+ex06,method B,1.22,1.52,0.30,TS,ok

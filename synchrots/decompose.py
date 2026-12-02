@@ -460,7 +460,7 @@ def analyse_files(path_R, path_TS, path_P, kind="matrix", labels=None, **kw):
     analyse_matrices() on files of one source kind: 'matrix' (npy/csv/json/h5),
     'pauling' (xyz), 'wiberg' / 'mayer' (Gaussian output), 'reaxff' (LAMMPS
     bonds file). Reader keyword arguments go through `kw` is not supported
-    here; call BOnts.sources.load_three() and analyse_matrices() for that.
+    here; call synchrots.sources.load_three() and analyse_matrices() for that.
     """
     from .sources import load_three
     R, T, P, lab = load_three(path_R, path_TS, path_P, kind=kind)

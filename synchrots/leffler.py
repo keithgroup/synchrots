@@ -1,7 +1,7 @@
 """
 Leffler coefficient from Marcus theory, and its comparison with bond-order
 progress. Kept apart from the bond-order analysis on purpose: everything in
-BOnts.decompose works without energies; this module is for the case where
+synchrots.decompose works without energies; this module is for the case where
 reaction energies and barriers are available (for example DLPNO-CCSD(T) on
 Transition1x) and one wants the energy-based transition-state position.
 
@@ -30,7 +30,7 @@ leaves [0, 1] and the single-reaction estimate is not meaningful.
 
 Comparison with bond orders
 ---------------------------
-n_TS and the channel progresses from BOnts.imbalance() are positions on the
+n_TS and the channel progresses from synchrots.imbalance() are positions on the
 same 0-to-1 scale, so alpha can be set against them: the channel closest to
 alpha is the one the energy follows, the others carry the deviation. This is
 the piece the bond-order-only Hammond flag cannot supply.
@@ -152,13 +152,13 @@ def alpha_table(dE, dE_act, ids=None, unit="kcal"):
 
 
 # ---------------------------------------------------------------------------
-# Transition1x energetics table
+# Energetics tables
 # ---------------------------------------------------------------------------
 def leffler_from_csv(path, method=None, direction="forward", drop_flagged=True,
                      unit="ev", tol_region=True):
     """
     Leffler coefficients for every reaction and method in an energetics table
-    such as reaction_energetics_eV.csv (columns: rxn, method,
+    such as examples/data/energetics/example_energetics_eV.csv (columns: rxn, method,
     reaction_energy_eV, forward_barrier_eV, reverse_barrier_eV,
     barrier_top_point, flag).
 
@@ -210,8 +210,8 @@ def alpha_pivot(df_alpha):
 def main():
     import argparse
     ap = argparse.ArgumentParser(description="Leffler coefficient from Marcus theory for an "
-                                             "energetics table (Transition1x format).")
-    ap.add_argument("csv", help="reaction_energetics_eV.csv-style table")
+                                             "energetics table.")
+    ap.add_argument("csv", help="energetics table (see examples/data/energetics)")
     ap.add_argument("-m", "--method", action="append", default=None,
                     help="method name(s) to keep (repeatable); default all")
     ap.add_argument("-d", "--direction", choices=["forward", "reverse"], default="forward")

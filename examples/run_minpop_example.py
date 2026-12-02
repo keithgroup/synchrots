@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import BOnts
+import synchrots
 
 DATA = Path(__file__).resolve().parent / "data" / "minpop"
 
@@ -27,24 +27,24 @@ def main():
     np.set_printoptions(precision=4, suppress=True, linewidth=140)
 
     # ---- 1. the three MinPop reports (auto-detected) ---------------------
-    res = BOnts.analyse_reaction(DATA / "sn2_R.out", DATA / "sn2_TS.out", DATA / "sn2_P.out")
+    res = synchrots.analyse_reaction(DATA / "sn2_R.out", DATA / "sn2_TS.out", DATA / "sn2_P.out")
     print("source:", res["source"], "  labels:", res["labels"], "\n")
 
     # ---- 2. scalar summary, now with n_TS by symmetry class --------------
-    BOnts.summary(res)
+    synchrots.summary(res)
 
     # ---- 3. bonding channel per bond (as before) --------------------------
     print("\n--- bonding contributions -------------------------------------")
-    print(BOnts.bond_table(res["bonding"], res["labels"]).to_string(index=False))
+    print(synchrots.bond_table(res["bonding"], res["labels"]).to_string(index=False))
 
     # ---- 4. symmetry-resolved contributions per bond ----------------------
     c = res["classes"]
     print("\n--- n_TS by symmetry class, per bond --------------------------")
-    print(BOnts.class_table(c, res["labels"]).to_string(index=False))
+    print(synchrots.class_table(c, res["labels"]).to_string(index=False))
 
     # ---- 5. antibonding channel -------------------------------------------
     print("\n--- antibonding contributions ---------------------------------")
-    print(BOnts.antibonding_table(res["anti"], res["BO_R"], res["BO_TS"],
+    print(synchrots.antibonding_table(res["anti"], res["BO_R"], res["BO_TS"],
                                  res["BO_P"], res["labels"]).to_string(index=False))
 
     # ---- 6. identities -------------------------------------------------------
@@ -58,7 +58,7 @@ def main():
 
     # ---- 7. low-level access --------------------------------------------------
     print("\n--- low-level access ------------------------------------------")
-    rep = BOnts.load_minpop(DATA / "sn2_TS.out")
+    rep = synchrots.load_minpop(DATA / "sn2_TS.out")
     print(f"bond orders           : {rep['bo'].shape}, O1-C3 = {rep['bo'][0, 2]:.4f}")
     print(f"sigma O1-C3 / pi O1-C3: {rep['classes']['sigma'][0, 2]:.4f} / {rep['classes']['pi'][0, 2]:.4f}")
     print(f"Mulliken charges      : {rep['charges']}")

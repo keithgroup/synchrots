@@ -1,189 +1,440 @@
-# qm9-bond-orders
+# SynchroTS
 
-Parsing, storage and cross-method comparison of **bond-order matrices** for QM9
-and Transition1x.
+**How far along is the transition state, and are its bonds in step?** SynchroTS answers both from bond orders alone. It reads minimal-basis (MBS) bond-order matrices for a reactant, a transition state and a product, from Gaussian output or from [MinPop](https://github.com/keithgroup/minpop) reports. It reports the position of the transition state (n_TS), the bonds that carry it, whether the bonding changes are synchronous or imbalanced, whether antibonding builds up, and how the σ, π, δ and φ systems each behave. No energies are used anywhere.
 
-The project compares *ab initio* bond orders (MinPop/Mulliken, Mayer, Wiberg over
-IAOs and NAOs) against *empirical* ones (Pauling, ReaxFF), and quantifies
-transition-state character from bond-order matrices alone.
+```bash
+synchrots-report R.out TS.out P.out -o report.html
+```
 
-Every numeric claim in `docs/` was produced by running this code on a real
-Gaussian output and, where possible, cross-checked against values printed in the
-file itself. `tests/` pins those numbers as regression tests.
+writes one self-contained, interactive HTML page: the pathway in 3D, the bond orders along the path, and a progress map of forming against breaking bonds (see [§3b](#3b-the-interactive-report)).
 
 ---
 
-## Install
+## Contents
 
-```bash
-git clone https://github.com/<you>/qm9-bond-orders.git
-cd qm9-bond-orders
-pip install -e .                 # core
-pip install -e ".[structures,embedding,cheminfo,dev]"   # everything
-```
-
-Modules sit flat at the repo root, so `import gaussian_parse` works both from a
-notebook opened here and after `pip install -e .`.
+1. [What SynchroTS does](#1-what-synchrots-does) (for everyone)
+2. [Install](#2-install)
+3. [Quick start](#3-quick-start)
+3b. [The interactive report](#3b-the-interactive-report)
+4. [Reading the output](#4-reading-the-output) (for everyone)
+5. [Concepts and definitions](#5-concepts-and-definitions) (for specialists)
+6. [When is Hammond's postulate flagged?](#6-when-is-hammonds-postulate-flagged)
+6b. [Optional: the Leffler coefficient from Marcus theory](#6b-optional-the-leffler-coefficient-from-marcus-theory)
+7. [Input files](#7-input-files)
+8. [API reference](#8-api-reference) (for developers)
+9. [Layout, tests, extending](#9-layout-tests-extending)
+10. [Credits and how to cite](#10-credits-and-how-to-cite)
 
 ---
 
-## The four workflows
+## 1. What SynchroTS does
 
-### 1. Gaussian output parsing for bond orders
+A bond-order matrix B gives one number per atom pair: how much electron density the two atoms share. Comparing B at the reactant (R), the transition state (TS) and the product (P) answers questions a geometry cannot:
 
-`gaussian_parse.py`, `pauling_bo.py`
-
-```python
-import gaussian_parse as gp
-
-jobs = gp.split_jobs(gp.read_log("mol.out.bz2"))   # Link1-aware
-c    = gp.condensed_to_atoms(jobs[1], kind="mbs")  # plain | bonding | mbs
-m    = gp.mayer(jobs[1])                           # valency + bond_orders split
-g    = gp.gross_orbital_populations(jobs[1], "mbs")
-d    = gp.load_all("mol.out.bz2")                  # everything, aligned
-```
-
-Also reads bond-order matrices **printed by other programs**:
-
-```python
-gp.bo_matrix(path, "wiberg_iao")   # Knizia / IboView
-gp.bo_matrix(path, "wiberg_nao")   # NBO, pop=NBO
-gp.bo_matrix(path, "pauling")      # diagonal = row-sum valence
-gp.bo_matrix(path, "reaxff")       # diagonal = ABO
-```
-
-**Six parsing traps are documented and handled** — each one silently produces
-wrong numbers rather than raising. See `docs/02_parsing_guide.md`. The two most
-costly:
-
-- The condensed-to-atoms **diagonal is not the population**; the **row sum** is.
-- AO labels like `6D 0` break naive tokenisation (the bare `0` parses as a
-  float), which turned 44 electrons into 43.9586.
-
-### 2. HDF5 storage of QM9 bond-order data
-
-`build_pauling_h5.py`, `browse_pauling_h5.py`, `inspect_mbs.py`,
-`verify_subset.py`, `merge_flat_h5.py`, `describe_h5.py`, `browse_hdf5.py`
-
-```bash
-python build_pauling_h5.py --base-dir . --out qm9_pauling.h5 --nproc 8
-python browse_pauling_h5.py qm9_pauling.h5 --mol dsgdb9nsd_000200 --matrix
-python verify_subset.py qm9_pauling.h5 subset.csv
-```
-
-All of QM9 (133,885 molecules) fits in **~27 MB uncompressed, ~14 MB gzipped**,
-via sparse `(i, j, order)` triples plus flat ragged arrays with offset pointers.
-Dense `float64` matrices would be ~347 MB, and a `/molecules/<id>/` group
-hierarchy adds ~200 MB of metadata before any data. File discovery is recursive.
-See `docs/03_hdf5_storage_design.md`.
-
-### 3. Transition-state analysis and n_TS decomposition
-
-`nts_decompose.py`, `bo_scalar.py`, `reacting_bonds.py`, `bo_change.py`
-
-```python
-import nts_decompose as D
-
-r = D.decompose(BO_R, BO_TS, BO_P)      # per-bond additive contributions
-D.bond_table(r, symbols)                # contrib column sums to n_TS
-D.decompose_many(R3, T3, P3)            # vectorised: 2000 molecules in ~2 ms
-```
-
-The global Hammond progress is a **weighted mean of the per-element ratio
-matrix**, with weights $(\Delta B^{RP}_{ij})^2$, so it decomposes additively and
-splits into **forming vs breaking channels**. Also included:
-
-| Quantity | What it adds beyond n_TS |
+| Question | SynchroTS quantity |
 |---|---|
-| `off_path` → f_⊥ | delocalisation orthogonal to the R→P direction |
-| `transient_bonds` | bonds present only at the TS (weight exactly 0 in n_TS) |
-| `participation` → N_eff | effective number of bonds carrying the change |
-| `path_curvature` → κ | non-monotonic paths (needs NEB images) |
-| `antibond_report` | negative matrix elements: sign crossings and transient antibonding |
+| How far along is the transition state? | n_TS, the projection of the TS change B_TS − B_R on the product change B_P − B_R; 0 reactant-like, 1 product-like |
+| Which bonds carry the progress? | per-bond contributions that sum to n_TS, with forming and breaking separated |
+| Do all bonds progress together? | imbalance: per-bond spread, forming versus breaking progress (asynchronicity), leading and lagging bonds |
+| Is the transition state a single point along R → P? | the bond-order Hammond test: synchronous or imbalanced, with a lower bound on how far the postulate must be broken |
+| Does the answer depend on the bond-order definition? | the same analysis on Pauling, Wiberg, Mayer, ReaxFF or any saved matrix (`analyse_matrices`) |
+| Is the σ or the π system doing the work? | n_TS,σ + n_TS,π + n_TS,δ + n_TS,φ = n_TS from MinPop `-symmetry` reports, and each class analysed as a reaction of its own |
+| Does antibonding build up at the TS? | the antibonding channel: excess antibonding relative to the straight R → P line, per bond, with a classification of each pair |
 
-See `docs/05_reaction_ts_analysis.md` and `docs/08_nts_decomposition.md`.
-
-### 4. Spearman rank-correlation violin plots
-
-`rho_from_dicts.py`, `rho_plot.py`, `rho_pipeline.py`, `bo_wasserstein.py`
-
-```python
-import rho_from_dicts as R
-
-R.set_defaults(groups={"QM": ["minpop", "iao", "nbo"],
-                       "emp": ["pauling", "reaxff"]},
-               factors={"minpop": 2.0, "iao": 4.0, "nbo": 4.0},
-               mask_from="minpop")
-
-ids, methods, RHO = R.build_rho(dicts)          # (m, k, k) float32
-fig, ax = R.plot_rho(methods, RHO)              # one violin per method pair
-fig, ax = R.plot_rho(methods, RHO, pairs=[("iao", "nbo")])
-d = R.distribution_distances(methods, RHO)      # distances BETWEEN distributions
-fig, ax = R.plot_lollipop(d, top=15)
-```
-
-Replaces 600 per-molecule heatmaps with **one distribution per method pair**,
-sorted by median, coloured by a user-supplied grouping. Nothing is hardcoded:
-factors, grouping and colours come from the caller or `examples/methods.json`.
-See `docs/04_bond_order_comparison.md`.
+Everything is computed from the three matrices. Energies are not read and not needed.
 
 ---
 
-## Other scripts
-
-`mbs_umap.py`, `mbs_condensed_umap.py`, `qm9_soap_umap.py`,
-`chemiscope_mbs.py`, `pcovc_analysis.py` — embedding and visualisation
-(SOAP/UMAP, variable-N handling, interactive chemiscope maps, PCovC).
-See `docs/06_representation_and_embedding.md`.
-
----
-
-## Documentation
-
-| File | Contents |
-|---|---|
-| `docs/01_gaussian_output_anatomy.md` | Section-by-section read of a two-job BEBOP output and the physics of each derived property |
-| `docs/02_parsing_guide.md` | API, four printed-matrix formats, the six traps |
-| `docs/03_hdf5_storage_design.md` | Flat sparse layout, size arithmetic, dataset-name aliases, subset verification |
-| `docs/04_bond_order_comparison.md` | Eigenvalue spectra, Wasserstein, Spearman, plotting, representation choice |
-| `docs/05_reaction_ts_analysis.md` | Reacting-bond identification, TS scalars, Excel formulas |
-| `docs/06_representation_and_embedding.md` | SOAP maths and the orbital connection, chemiscope, PCovC |
-| `docs/07_validated_numbers.md` | Every verified value, for regression testing |
-| `docs/08_nts_decomposition.md` | Per-bond decomposition of n_TS; forming vs breaking |
-
----
-
-## Tests
+## 2. Install
 
 ```bash
-pytest                                  # 39 tests
-QM9_TEST_LOG=/path/to/mol.out.bz2 pytest   # enables the 13 data-backed ones
+git clone https://github.com/keithgroup/synchrots.git
+cd synchrots
+pip install -e .          # numpy, pandas
+pip install pytest        # optional, for the tests
 ```
 
-`tests/test_gaussian_parse.py` pins the documented numbers against a real
-Gaussian output; it skips unless the file is present (see `tests/data/README.md`),
-since datasets are not committed. The other two modules are data-free and always
-run.
+To make MinPop reports, install MinPop separately: `github.com/keithgroup/minpop`.
 
 ---
 
-## Known limitations
+## 3. Quick start
 
-- The Pauling covalent radii in `pauling_bo.py` are **not yet verified** against
-  the Pyykkö papers. The HDF5 builder records `radii_verified = False` in the
-  file attributes so the data and the SI table cannot silently diverge.
-- Antibonding analysis applies only to methods whose off-diagonals can go
-  negative (MinPop, Mayer, Wiberg). Pauling and ReaxFF are non-negative by
-  construction, so every antibonding quantity is identically zero for them —
-  a structural incapacity, not a null result.
-- `n_anti` has a fragile denominator; use `a_hat` unless `rel_change` is healthy.
-- Raw Wasserstein distance between eigenvalue spectra is **scale-dominated**;
-  always read the RMS-normalised panel alongside it.
+Three MinPop reports with the same atom order, made with `-symmetry`:
 
-## Licence
+```python
+import synchrots
 
-MIT — see `LICENSE`.
+res = synchrots.analyse_reaction("R.out", "TS.out", "P.out")   # Gaussian or MinPop, auto-detected
+synchrots.summary(res)                                           # scalars, imbalance, Hammond, per-class blocks
 
-## MinPop reports (October 2026)
+print(synchrots.bond_table(res["bonding"], res["labels"]))       # which bonds carry n_TS
+print(synchrots.class_table(res["classes"], res["labels"]))      # the sigma/pi/delta/phi split per bond
+print(synchrots.antibonding_table(res["anti"], res["BO_R"], res["BO_TS"], res["BO_P"], res["labels"]))
+```
 
-`Bonts/gnts` now reads MinPop reports (github.com/BLZ11/minpop) as well as Gaussian logs, and from MinPop `-symmetry` output splits `n_TS` into σ, π, δ and φ contributions that sum to the total. See `Bonts/README.md` and `Bonts/examples/run_minpop_example.py`.
+Gaussian logs (`Pop=(Full) IOp(6/27=122)`) work the same way, without the symmetry parts.
+
+---
+
+## 3b. The interactive report
+
+```bash
+synchrots-report R.out TS.out P.out --title "vinylidene to acetylene" -o report.html
+synchrots-report p00.out p01.out ... p12.out --ts 6 -o report.html      # a computed path
+```
+
+The files are MinPop reports or Gaussian outputs in path order: reactant first, product last, with `--ts` giving the position of the transition state (counted from 0; default the middle file). Geometries come from the outputs, or from `--xyz` files, one per output. From Python: `synchrots.write_report([R, TS, P], out="report.html")`.
+
+**Three ways to use it.**
+
+| | You provide | Command |
+|---|---|---|
+| (i) | Populations for R, TS and P | `synchrots-report R.out TS.out P.out` |
+| (ii) | The same, plus refined energies (DLPNO-CCSD(T), a composite method, another functional) | add `--energies E.txt --energy-label "DLPNO-CCSD(T)"` |
+| (iii) | Either of these for a whole pathway | `synchrots-report p00.out ... p12.out --ts 6` (and `--energies` with one value per point, or three for R, TS, P) |
+
+The populations can come from MinPop reports, Gaussian minimal-basis (MBS) output, NBO output (Wiberg indices in the NAO basis, with natural charges) or saved matrices (`--kind matrix`, for IAO or any other scheme; `--charges` adds the charges). `--kind` is detected when left out.
+
+**Energy layer.** In (i) the SCF energy printed in each file gives the barrier, the reaction energy and, through Marcus theory, the Leffler α (§6b). In (ii) the refined energies take their place. The page sets α beside n_TS and names the channel the energy follows. `--no-scf-energy` drops the layer. The bond-order analysis never uses the energies.
+
+**Charges.** Atomic charges along the path are drawn like the bond orders: one line per atom against Reactant, TS and Product, coloured by whether the atom gains or loses electrons.
+
+The page needs no network access and opens in any browser. One slider drives three linked views:
+
+| View | What it shows |
+|---|---|
+| The pathway in 3D | The structures played forwards and backwards. Each bond is drawn at a width set by its bond order at that point, blue when it forms, orange when it breaks, dashed when antibonding. |
+| Bond orders along the path | Bond order against the path points (Reactant, TS, Product), one line per bond, with a total / σ / π switch. Read it like a correlation diagram: lines that cross between R and P are the bonds exchanged. |
+| Progress map | The fraction of change done by the forming bonds against the fraction done by the breaking bonds (or σ against π). The diagonal is a synchronous reaction. A transition state above it breaks bonds ahead of forming them (dissociative), below it the reverse (associative). Its distance from the diagonal is the asynchronicity. |
+
+**Notation on the page.** Symbols are set in LaTeX notation by a small built-in renderer, so the file stays self-contained.
+
+| Symbol | Meaning |
+|---|---|
+| n_TS | position of the transition state |
+| n_form, n_break, n_σ, n_π | own progress of the forming bonds, the breaking bonds, the σ and the π system |
+| B_AB, B^σ_AB, B^π_AB | bond order of the pair A–B and its σ and π parts |
+| ΔB_AB, r_AB, w_AB, c_AB | change from R to P, fraction done at the TS, weight, share of n_TS |
+| q_A | atomic charge of atom A |
+| ΔE | energy relative to the reactant |
+| ΔE^‡_f, ΔE^‡_r | forward and reverse barriers; ΔE^‡_r = ΔE^‡_f − ΔE_rxn, so the two differ unless the reaction is thermoneutral |
+| ΔE_rxn, ΔE^‡_0 | reaction energy and Marcus intrinsic barrier (the same for both directions) |
+| α_f, α_r | Leffler coefficients of the forward and reverse reactions, α_r = 1 − α_f |
+| σ, π | the symmetry classes of the bonding |
+
+The energy quantities are printed in a table under the energy curve, one row per energy source.
+
+**Both directions.** A table under the header gives n_TS, n_form, n_break, n_σ, n_π and α for the forward and the reverse reaction. The reverse values follow from the same transition state: n_TS(reverse) = 1 − n_TS(forward), and the forming and breaking sets swap.
+
+**Focus.** A checkbox keeps only the bonds that change most: those whose weight in n_TS (their share of the total bond-order change from reactant to product) is at least 1, 5, 10 or 25 %. The other bonds fade in the 3D view and leave the diagram and the bar chart.
+
+**Single, double and triple bonds.** The 3D view draws one line for a σ bond order of 0.6 and one more line for every further 0.5 of π bond order, so a double bond shows two lines and a triple bond three. A partial bond is a thin dashed line, as in a hand-drawn transition state. `--sigma-unit` and `--pi-unit` change the two values. This is a drawing convention; no number on the page depends on it. Without σ/π matrices the total bond order sets the number of lines.
+
+**The transition state is yours to name.** `--ts` is the optimised saddle point. The report never picks it from the energies: on an interpolated path the highest-energy point is usually not the saddle point, and n_TS computed there is meaningless.
+
+**Other programs.** `synchrots.build_report_from_matrices(labels, points, ts=...)` takes bond-order matrices (and optionally σ/π matrices, coordinates and energies) already in memory, for plug-ins and other codes.
+
+The header gives n_TS, the channel progresses and a plain-language verdict, and a bar chart shows the share of n_TS from each bond. Every number is the output of `analyse_matrices` on the same files. For the path points, the page applies the n_TS formulas to each point in place of the transition state. With three files only, the motion between R, TS and P is a straight-line interpolation of geometries and bond orders, and the page says so. The map uses no energies, so it carries no energy contours.
+
+---
+
+## 4. Reading the output
+
+`summary(res)` for vinylidene → acetylene (PBE/6-31G*, STO-3G projection, `examples/data/vinylidene/`):
+
+```
+n_TS             : 0.5153
+  forming        : 0.2436  (weight 0.666)
+  breaking       : 0.2717  (weight 0.334)
+n_TS by symmetry : sigma: +0.4663  pi: +0.0490  delta: +0.0000  phi: +0.0000
+  (sum 0.5153; own-channel progress sigma: 0.606  pi: 0.302)
+a_excess         : -0.0044
+--- imbalance / Hammond (bond orders only) -----------------------
+n_TS                 : 0.52
+per-bond spread      : 0.25   (0 = every bond at the same progress)
+channel progress     : forming 0.37  breaking 0.81  sigma 0.61  pi 0.30
+asynchronicity       : +0.45   (breaking minus forming)
+leading bond         : C1-H4 at 0.81 (weight 0.33);  lagging bond: C1-C2 at 0.17 (weight 0.26)
+Hammond              : imbalanced; channels span 0.51 (pi 0.30 to breaking 0.81). No single TS
+                       position exists; the postulate is violated by at least 0.26 for every
+                       channel but at most one. n_TS = 0.52 is their weighted mean, not a
+                       Hammond position.
+--- sigma channel as its own reaction ---
+n_TS,sigma (own) : 0.6055   forming 0.2552 (weight 0.570)   breaking 0.3504 (weight 0.430)
+asynchronicity    : +0.366   spread 0.216   Hammond imbalanced (channels span 0.37)
+--- pi channel as its own reaction ---
+n_TS,pi (own)    : 0.3018   forming 0.3018 (weight 1.000)   breaking 0.0000
+asynchronicity    : n/a (one set only)   spread 0.000   Hammond synchronous
+```
+
+How to read it, line by line:
+
+- **n_TS 0.52**: on the single number, a halfway transition state.
+- **forming / breaking**: of that 0.52, 0.24 comes from bonds that form and 0.27 from bonds that break; the forming set carries two thirds of the total product change (weight 0.67).
+- **n_TS by symmetry**: 0.47 of the progress is σ, 0.05 is π, and these add to n_TS exactly. The π share is small because the C≡C π bond has barely started.
+- **own-channel progress**: the σ system is 61 % of the way to its own product, the π system 30 %. These do not add; they are paces, not shares.
+- **per-bond spread 0.25**: the bonds are far from progressing together (0 would mean all at the same fraction).
+- **channel progress / asynchronicity +0.45**: the breaking bonds are 81 % done, the forming ones 37 %. Breaking runs far ahead of forming: a dissociative transition state.
+- **leading / lagging**: C1–H4 (the old C–H bond) is 81 % broken; C1–C2 is 17 % of the way from double to triple.
+- **Hammond: imbalanced**: the channels disagree by 0.51, so no single transition-state position exists. Whatever coordinate the energy follows, the others are off by at least 0.26. See §6.
+- **σ channel as its own reaction**: inside the σ system alone the same imbalance appears (the C–H shift is far ahead of the C–C σ change). The π channel has one bond and is trivially synchronous at 30 %.
+- **a_excess −0.004**: no antibonding build-up at the TS beyond the straight R → P reference.
+
+The tables add the per-bond detail: `bond_table` (dP, dT, ratio = progress of that bond, weight, contribution, forming/breaking), `class_table` (σ/π/δ/φ contribution per bond), `antibonding_table` (antibonding magnitudes at R, TS, P and the pattern class of each pair).
+
+---
+
+## 5. Concepts and definitions
+
+All matrices have zero diagonal. B_R, B_TS, B_P are bond-order matrices (MBS condensed off-diagonal elements × 2 by default). dT = B_TS − B_R, dP = B_P − B_R.
+
+**Progress, n_TS.**
+n_TS = Σ_ij dT_ij dP_ij / Σ_ij dP_ij². The projection of the TS change on the reaction direction. 0 means B_TS = B_R, 1 means B_TS = B_P. Per-bond contribution c_ij = dT_ij dP_ij / Σ dP²; the contributions sum to n_TS. Weight w_ij = dP_ij² / Σ dP²; the weights sum to 1. Ratio r_ij = dT_ij / dP_ij is the progress of that one bond, and n_TS = Σ w_ij r_ij is the weighted mean of the ratios.
+
+**Forming and breaking.**
+Pairs with dP > 0 are forming (bond order increases, including bond-order increases of existing bonds such as C=C → C≡C), pairs with dP < 0 breaking. `forming` and `breaking` in the bonding channel are the sums of the contributions over each set and add to n_TS. The own progress of each set, n_forming = Σ_{dP>0} dT dP / Σ_{dP>0} dP² and likewise n_breaking, is the weighted mean of the ratios inside the set. n_TS = w_f n_forming + w_b n_breaking with w the weight shares.
+
+**Asynchronicity** = n_breaking − n_forming. Positive: the bonds being broken are further along than the bonds being formed (dissociative TS). Negative: associative. Zero: both sets at the same fraction. Undefined when one set is empty.
+
+**Imbalance (spread).**
+spread = √(Σ w_ij (r_ij − n_TS)²), the weighted standard deviation of the per-bond progress ratios. Zero when every bond is at the same fraction of its change (synchronous), large when some bonds are nearly done and others barely started. `leading` and `lagging` are the significant bonds (weight ≥ 1 %) with the largest and smallest ratios.
+
+**Symmetry split.** MinPop resolves B = B_σ + B_π + B_δ + B_φ at every geometry (σ: |m| = 0, π: 1, δ: 2, φ: 3 in the local diatomic frame; φ requires f functions on both atoms). Because dT = Σ_c dT_c, the additive split is exact:
+n_TS,c = Σ dT_c,ij dP_ij / Σ dP_ij², n_TS = n_TS,σ + n_TS,π + n_TS,δ + n_TS,φ.
+Every class is projected on the same direction dP, which is what makes the parts add. A negative class means its bonding moves against the overall direction at the TS.
+
+**Own progress of a class.** n_c,own = Σ dT_c dP_c / Σ dP_c², the class projected on its own product change. Not additive. It is the pace of that class; the additive part is its share. `analyse_by_class` runs the entire analysis (bonding, antibonding, imbalance, Hammond) on each class's matrices, so the class also gets its own forming/breaking split, asynchronicity and leading/lagging bonds; its n_TS there equals n_c,own.
+
+**Antibonding channel.** Negative bond orders are antibonding. m_X = max(−B_X, 0) at each state; the reference is the straight line B_R + n_TS dP. a_excess = Σ (m_TS − m_lin) / Σ |dP| measures antibonding at the TS beyond what the linear path gives; it vanishes identically when the TS lies on the line. Every pair is classified: becomes_antibonding, loses_antibonding, persistent_antibonding, transient_antibonding (near zero at R and P, antibonding at the TS, negligible weight), transient_any.
+
+**Bond orders from MBS matrices.** The MBS condensed-to-atoms matrix holds shared electron populations; its off-diagonal elements × 2 are the bond orders used here (`factor=2.0`, Gaussian MinPop convention). The diagonal (gross atomic populations) is dropped.
+
+---
+
+## 6. When is Hammond's postulate flagged?
+
+Hammond's postulate, stated in bond orders, says the transition state has one position along the reactant-to-product coordinate: every bonding change should have progressed by the same fraction, and that fraction is n_TS. SynchroTS tests this without energies.
+
+**The test.** `imbalance()` measures the own progress of several channels: the forming set, the breaking set, and each symmetry class when MinPop class matrices are present. `hammond_bond_order()` takes their range (largest minus smallest) and the per-bond spread.
+
+- **Range ≤ tol and spread ≤ tol** (default tol = 0.10): verdict **synchronous**. The channels agree, n_TS is a single transition-state position, and the postulate can hold. The test cannot confirm that it does hold, because that would need the energies; it says nothing contradicts it.
+- **Otherwise**: verdict **imbalanced**. The channels sit at different positions, so no single transition-state position exists. The postulate can be satisfied by at most one channel (the one the energy happens to follow), and every other channel is off by at least range / 2. That lower bound is reported as `violation`. The early and late channels are named.
+
+**What the flag means and does not mean.** An imbalanced verdict is a statement about the bond orders alone: the reaction coordinate is not one coordinate but several, moving at different rates (Bernasconi's principle of nonperfect synchronization). It does not identify which channel controls the energy, and it does not claim that the energetic Hammond relation (early TS for exothermic, late for endothermic) fails for that channel. It says that if someone computes a position from the energetics, that position can agree with at most one of the channels, and n_TS, being their weighted mean, is not itself a position.
+
+**Vinylidene as the worked case.** The channels span 0.51 (π 0.30, forming 0.37, σ 0.61, breaking 0.81). The migrating hydrogen is 81 % detached from one carbon and 37 % attached to the other, while the C–C π bond that becomes the triple bond is 30 % formed. Whichever of these the energy tracks, the others are at least 0.26 away. n_TS = 0.52 averages them and reads "halfway", which describes none of the coordinates. Both ROHF and PBE references give the same verdict with the same numbers to 0.02.
+
+**Choosing tol.** 0.10 is a reasonable default: MinPop bond orders are reproducible to about 0.01 across references and basis sets, and bond-order progress ratios of two bonds in a synchronous reaction (an SN2 at carbon, for instance) typically agree to a few hundredths. Lower it for very clean systems, raise it for noisy ones; the `range` and `spread` values are reported so the verdict can be re-read at any threshold.
+
+---
+
+## 6b. Optional: the Leffler coefficient from Marcus theory
+
+Everything above uses bond orders only. When reaction energies and barriers are available (for example DLPNO-CCSD(T) single points on Transition1x), `synchrots.leffler` gives the energy-based transition-state position, which is the one quantity the bond-order flag cannot provide: which channel the energy follows.
+
+Marcus relates the barrier to the reaction energy through an intrinsic barrier ΔE‡₀ (the barrier the reaction would have if it were thermoneutral):
+
+```
+ΔE‡ = ΔE‡₀ + ΔE/2 + ΔE² / (16 ΔE‡₀)                              (1)
+```
+
+With ΔE = E_P − E_R and ΔE‡ = E_TS − E_R known, (1) is a quadratic in ΔE‡₀:
+
+```
+ΔE‡₀ = [ (ΔE‡ − ΔE/2) ± √((ΔE‡ − ΔE/2)² − ΔE²/4) ] / 2            (2)
+```
+
+The physical root is the one in the normal region, |ΔE| ≤ 4 ΔE‡₀. The Leffler coefficient is the slope of the barrier with respect to the reaction energy at fixed intrinsic barrier, which is also the position of the crossing of the two Marcus parabolas:
+
+```
+α = ∂ΔE‡ / ∂ΔE = 1/2 + ΔE / (8 ΔE‡₀)                             (3)
+```
+
+α = 0.5 for a thermoneutral reaction, < 0.5 for exothermic (early transition state), > 0.5 for endothermic (late). This is Hammond's postulate as a number. Outside the normal region (the Marcus inverted region) α leaves [0, 1] and the single-reaction estimate should not be used.
+
+```python
+a = synchrots.leffler_alpha(dE, dE_act, unit="hartree")          # scalars or arrays; 'kcal', 'ev', 'kj' too
+a["alpha"], a["dE0_kcal"], a["region"]
+
+df = synchrots.alpha_table(dE_array, dE_act_array, ids=reaction_ids, unit="hartree")   # a dataset at once
+
+res = synchrots.analyse_reaction("R.out", "TS.out", "P.out")
+synchrots.compare_with_alpha(res, a["alpha"])    # n_TS vs alpha; which channel the energy follows
+```
+
+**Energetics tables.** A CSV with the columns `rxn`, `method`, `reaction_energy_eV`, `forward_barrier_eV`, `reverse_barrier_eV`, `barrier_top_point` and `flag` (`ok`, or `TS_NOT_MAX` when the TS is not the maximum of the path) is read directly. `examples/data/energetics/example_energetics_eV.csv` shows the format with illustrative numbers (not computed data):
+
+```python
+df  = synchrots.leffler_from_csv("example_energetics_eV.csv")                         # all methods, forward
+df  = synchrots.leffler_from_csv(path, method="CCSD(T)/CBS [PBE] CPS(6/7)", direction="reverse")
+piv = synchrots.alpha_pivot(df)                                                          # reactions x methods
+```
+
+or from the shell, `synchrots-leffler example_energetics_eV.csv -o alpha.csv --pivot alpha_by_method.csv` (`-m METHOD` to select, `-d reverse`, `--keep-flagged`). Rows flagged `TS_NOT_MAX` are dropped by default. For the reverse direction the reaction energy changes sign and the reverse barrier is used; the intrinsic barrier is the same and α_reverse = 1 − α_forward, which the tests check.
+
+For vinylidene with PBE energies: ΔE = −43.6, ΔE‡ = 2.3 kcal/mol, ΔE‡₀ = 17.1, α = 0.18. n_TS = 0.52 is later than α by 0.33; of the channels, π (0.30) is closest to α and the breaking set (0.81) farthest. So the energy follows the C–C π coordinate and the hydrogen shift carries the deviation, which is what the bond-order flag suspected but could not decide. With ROHF energies (barrier 15.7) α = 0.36 and the same ordering holds.
+
+Two cautions. The relation assumes the Marcus parabolic model; for reactions with ΔE‡ close to zero or |ΔE| near 4 ΔE‡₀ the root is sensitive to the energies. And α from a single reaction is a model estimate; the classical Leffler α is the slope dΔE‡/dΔE over a reaction series, which the dataset form of `alpha_table` makes easy to fit as a check.
+
+## 7. Input files and other bond orders
+
+| Source | What SynchroTS reads | Requirements |
+|---|---|---|
+| Gaussian log | `MBS Condensed to atoms (all electrons)` (from `Pop=(Full) IOp(6/27=122)`), geometry for labels | Plain text or `.bz2`; Link1 multi-job files are split and the last job used |
+| MinPop report | the same block; with `-symmetry`, the `MBS σ/π/δ/φ Condensed to atoms (all electrons)` blocks and their spin-density counterparts; atom labels from the matrix rows; Mulliken charges and spins | Any MinPop driver (`minpop-rohf/uhf/rks/uks/gvbpp`). Use `-symmetry` to get the class analysis |
+
+The three files of a reaction must have the same atoms in the same order. SynchroTS refuses to mix a Gaussian log with MinPop reports in one reaction.
+
+**Other bond orders.** The analysis works on any three (N, N) matrices, so the bond orders used in the Keith-group comparisons can be analysed the same way; they lack the σ/π/δ/φ resolution, which exists only for MinPop.
+
+| Bond order | Reader | Input |
+|---|---|---|
+| Pauling, n = exp[(D₁ − D)/b] | `pauling_from_xyz(path)` (built in, `synchrots.pauling`) | `.xyz` geometry |
+| Wiberg (NBO, NAO basis) | `wiberg_from_gaussian(path_or_text)` | Gaussian output with `Pop=NBO` |
+| Mayer | `mayer_from_gaussian(path_or_text)` | Gaussian output with `Pop=(Full) IOp(6/27=122)` |
+| ReaxFF | `reaxff_from_lammps(path)` | LAMMPS `fix reaxff/bonds` file (last frame by default) |
+| any saved matrix | `load_matrix(path, key=None, index=None)` | `.npy`, `.npz`, `.csv`, `.txt`, `.json`, `.h5` |
+
+```python
+R, T, P, labels = synchrots.load_three("R.xyz", "TS.xyz", "P.xyz", kind="pauling")
+res = synchrots.analyse_matrices(R, T, P, labels)      # or synchrots.analyse_files(..., kind="pauling")
+synchrots.summary(res)
+```
+
+These readers return bond orders directly; only MBS condensed populations are doubled (`factor=2`). On vinylidene, Pauling bond orders give n_TS = 0.54 with a channel range of only 0.12: a distance-based bond order places the C–C bond 42 % of the way from double to triple and cannot see that the π population is at 17 %, so the imbalance that MinPop resolves is largely invisible to it (`examples/run_vinylidene_example.py` prints both).
+
+---
+
+## 8. API reference
+
+### `synchrots.gaussian`
+
+| Function | Does |
+|---|---|
+| `read_output(path)` | Read a Gaussian output file. Plain text; `.bz2` also accepted. |
+| `split_jobs(text)` | Split a Link1 multi-job output into per-job texts. |
+| `parse_mbs_condensed(text, occurrence=-1)` | Extract the `MBS Condensed to atoms` matrix as a full symmetric `(N, N)` array. Returns `None` if absent. Also works on MinPop reports. |
+| `mbs_bond_orders(mbs, factor=2.0)` | Bond orders: off-diagonals × `factor`, diagonal zero. |
+| `parse_geometry(text)` | `(atomic_numbers, symbols, coordinates)` from the last orientation block. |
+| `load_bond_orders(path, factor=2.0, job=-1, occurrence=-1)` | File path to `(bond_order_matrix, labels, atomic_numbers)`. |
+
+### `synchrots.minpop`
+
+| Function | Does |
+|---|---|
+| `is_minpop_output(text)` | True for a MinPop report. |
+| `load_minpop(path, factor=2.0)` | `bo`, `labels` (from the matrix rows), `numbers`, `classes` (`{'sigma','pi','delta','phi'} -> (N, N)` bond-order matrices, or `None` without `-symmetry`), `spin_classes`, `charges`, `spins`, `mbs`. |
+| `parse_labels(text)` | `['O1', 'H2', ...]`. |
+| `parse_symmetry_matrices(text, spin=False)` | The class matrices as printed (condensed, unscaled); an empty class is all zeros. |
+| `parse_charges(text)` | Mulliken charges and spin populations. |
+
+### `synchrots.sources`
+
+| Function | Does |
+|---|---|
+| `pauling_from_xyz(path, bonds=None, scale=1.25)` | `(matrix, labels)`; bonded pairs detected from covalent radii or given. |
+| `wiberg_from_gaussian(text_or_path, occurrence=-1)` | `(matrix, labels)` from the NBO Wiberg block, or `(None, None)`. |
+| `mayer_from_gaussian(text_or_path, occurrence=-1)` | `(matrix, valencies)`; the block's diagonal is the atomic valency. |
+| `reaxff_from_lammps(path, natoms=None, frame=-1)` | `(matrix, types)` from a LAMMPS bonds file. |
+| `load_matrix(path, key=None, index=None)` | Square matrix from npy/npz/csv/txt/json/h5; diagonal zeroed, symmetrised. |
+| `load_three(R, TS, P, kind=...)` | The three matrices of a reaction from one source kind, with labels when the reader provides them. |
+
+### `synchrots.leffler` (optional, needs energies)
+
+| Function | Does |
+|---|---|
+| `intrinsic_barrier(dE, dE_act, unit)` | Marcus intrinsic barrier from eq. (2), with the region (`normal`, `inverted`, `none`). Vectorised. |
+| `leffler_alpha(dE, dE_act, unit="kcal")` | `alpha` (clipped to [0, 1]), `alpha_raw`, `dE0_kcal`, `region`; NaN where no barrier exists. Vectorised. |
+| `alpha_table(dE, dE_act, ids, unit)` | DataFrame for a dataset of reactions. |
+| `compare_with_alpha(res, alpha, tol=0.1)` | n_TS vs alpha, the channel the energy follows (`controlling`) and the one carrying the deviation. |
+| `leffler_from_csv(path, method=None, direction="forward", drop_flagged=True, unit="ev")` | Long table (rxn, method, dE, dE_act, dE0, region, alpha, direction, flag) from an energetics CSV. |
+| `alpha_pivot(df)` | Reactions × methods table of alpha. |
+| `synchrots-leffler` (command line) | The same from the shell; writes long and pivot CSVs. |
+
+### `synchrots.decompose`
+
+| Function | Does |
+|---|---|
+| `bonding(BO_R, BO_TS, BO_P)` (alias `decompose`) | `n_ts`, `contrib` (sums to `n_ts`), `weight` (sums to 1), `ratio`, `dT`, `dP`, `per_atom`, `forming`, `breaking`, `w_forming`, `w_breaking`. |
+| `bond_table(res, labels, min_weight=1e-3)` | Per-bond DataFrame; `contrib` sums to `n_ts`. |
+| `bonding_by_class(BO_R, BO_TS, BO_P, cls_R, cls_TS, cls_P=None)` | Additive symmetry split: `n_class` (sums to `n_ts`), `share`, per-class `contrib`, `dT_class`, `own_progress`, `residual` (max deviation of σ+π+δ+φ from the total at the TS). |
+| `class_table(res_cls, labels, min_abs=1e-3)` | Per-bond σ/π/δ/φ contributions; class columns sum to `n_TS,c`, `total` to `n_TS`. |
+| `analyse_by_class(cls_R, cls_TS, cls_P)` | Each class as a reaction of its own: `{cls: {'bonding', 'anti', 'imbalance', 'hammond'}}`. Classes with no product change are skipped. |
+| `class_summary(res)` | Print the per-class analysis. |
+| `imbalance(BO_R, BO_TS, BO_P, cls=None, min_weight=1e-2)` | `spread`, `ratio`, `weight`, `n_forming_own`, `n_breaking_own`, `asynchronicity`, `leading`, `lagging`, `bonds`, `class_own`. |
+| `hammond_bond_order(im, tol=0.10)` | `channels`, `range`, `violation` (= range/2), `verdict` (`synchronous` / `imbalanced`), `early`, `late`. |
+| `imbalance_report(res)` | Text report of imbalance and the Hammond test. |
+| `antibonding(BO_R, BO_TS, BO_P, n_ts=None, zero_tol=2e-2, min_anti=2e-2, w_frac=1e-2)` | `a_excess`, per-pair `excess`, `m_R/m_TS/m_P`, `a_R/a_TS/a_P`, `crossing`, `crossed_early`, `classes`, `patterns`, `a_progress`. |
+| `antibonding_table(res, BO_R, BO_TS, BO_P, labels, min_abs=1e-4)` | Per-pair antibonding DataFrame; `excess` sums to `a_excess`. |
+| `analyse_matrices(BO_R, BO_TS, BO_P, labels=None, cls=None, **kw)` | The full analysis on three matrices from any source; same return dict as `analyse_reaction`. |
+| `analyse_files(path_R, path_TS, path_P, kind="matrix")` | `load_three` + `analyse_matrices` for one source kind. |
+| `analyse_reaction(path_R, path_TS, path_P, factor=2.0, labels=None, **kw)` | Everything in one call. Returns `labels`, `BO_R`, `BO_TS`, `BO_P`, `bonding`, `anti`, `source` (`gaussian` / `minpop`), `classes` (additive split or `None`), `class_analysis` (per-class results, `{}` without class matrices), `imbalance`, `hammond`. `**kw` goes to `antibonding`. |
+| `summary(res)` | Print the scalar results, the imbalance/Hammond block and the per-class blocks. |
+
+Antibonding pattern classes:
+
+| Class | Condition |
+|---|---|
+| `becomes_antibonding` | bonding or zero in R, antibonding in P |
+| `loses_antibonding` | antibonding in R, not in P |
+| `persistent_antibonding` | antibonding in both endpoints |
+| `transient_antibonding` | near-zero in R and P, antibonding at the TS, negligible weight |
+| `transient_any` | neither endpoint antibonding, antibonding at the TS |
+
+Conventions: all matrices are `numpy` arrays with zero diagonal; tables are `pandas` DataFrames whose per-pair values are doubled so that columns sum to the corresponding scalar; `labels` are `Symbol+index`, 1-based.
+
+---
+
+## 9. Layout, tests, extending
+
+```
+SynchroTS/
+  gaussian.py     Gaussian output reader, MBS matrix extraction
+  minpop.py       MinPop report reader: total and sigma/pi/delta/phi matrices, charges, spins
+  report.py       synchrots-report: the interactive HTML report of a pathway
+  pauling.py      Pauling bond orders from a geometry
+  leffler.py      optional: Leffler alpha from Marcus theory (needs energies), comparison with n_TS
+  sources.py      other bond orders: Pauling (xyz), Wiberg and Mayer (Gaussian), ReaxFF (LAMMPS),
+                  saved matrices (npy/csv/json/h5)
+  decompose.py    n_TS; bonding, antibonding, symmetry-resolved and per-class analysis;
+                  imbalance and the bond-order Hammond test; analyse_reaction, summary
+examples/
+  run_example.py              Gaussian logs (synthetic model data)
+  run_minpop_example.py       MinPop reports, SN2 model: symmetry split, imbalance
+  run_vinylidene_example.py   vinylidene -> acetylene, ROHF and PBE: the full analysis
+  data/                       sn2_{R,TS,P}.log (synthetic), minpop/, vinylidene/ (with nts_analysis.txt),
+                              energetics/ (example_energetics_eV.csv, illustrative numbers)
+docs/
+  EXECUTIVE_SUMMARY.md        plain-language account of the method and of the Leffler/Marcus extension
+tests/
+  test_synchrots.py               36 tests: parsing, identities, synthetic cases, vinylidene verdicts
+```
+
+```bash
+python -m pytest tests/ -q
+```
+
+**Adding a reader for another program.** Return a full symmetric `(N, N)` matrix of MBS condensed populations (diagonal values are ignored), labels, and optionally a `{class: matrix}` dict for the symmetry split. Feed the matrices to `bonding`, `antibonding`, `imbalance`, `bonding_by_class`, `analyse_by_class`; or add a branch in `analyse_reaction` beside the MinPop one, keyed on a detection function, so the file type is recognised automatically.
+
+**Invariants the tests enforce.** Contributions sum to n_TS; weights sum to 1; forming + breaking = n_TS; σ+π+δ+φ contributions sum to the total contributions and n_TS,c to n_TS; a TS on the straight R → P line gives a_excess = 0 and spread = 0 and a synchronous verdict; a class's own n_TS equals its own_progress; mixed file sources are rejected.
+
+---
+
+## 10. Credits and how to cite
+
+SynchroTS was written by Chinmay V. Mhatre, Barbaro Zulueta and John A. Keith (University of Pittsburgh). See `AUTHORS.md`.
+
+The code is open source under the MIT license: use it, change it and build on it. If you use SynchroTS, or a program derived from it, in published work, please cite it:
+
+```bibtex
+@software{synchrots,
+  author  = {Mhatre, Chinmay V. and Zulueta, Barbaro and Keith, John A.},
+  title   = {{SynchroTS}: Transition-State Progress and Synchronicity from Bond Orders},
+  year    = {2026},
+  version = {0.6.0},
+  url     = {https://github.com/keithgroup/synchrots}
+}
+```
+
+GitHub shows the same reference under "Cite this repository" (from `CITATION.cff`). A modified version should keep the copyright notice (the license requires it) and carry a line such as "based on SynchroTS (Mhatre, Zulueta, Keith)" in its README.

@@ -11,24 +11,24 @@ Run from the repository root:
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import BOnts
+import synchrots
 
 DATA = Path(__file__).resolve().parent / "data" / "vinylidene"
 
 for method in ("rohf", "pbe"):
-    res = BOnts.analyse_reaction(DATA / f"{method}_R.out", DATA / f"{method}_TS.out",
+    res = synchrots.analyse_reaction(DATA / f"{method}_R.out", DATA / f"{method}_TS.out",
                                 DATA / f"{method}_P.out")
     print(f"================ {method.upper()}/6-31G* -> STO-3G   atoms {res['labels']}")
-    BOnts.summary(res)
-    print(BOnts.bond_table(res["bonding"], res["labels"]).to_string(index=False))
-    print(BOnts.class_table(res["classes"], res["labels"]).to_string(index=False))
+    synchrots.summary(res)
+    print(synchrots.bond_table(res["bonding"], res["labels"]).to_string(index=False))
+    print(synchrots.class_table(res["classes"], res["labels"]).to_string(index=False))
     print()
 
 # ---- Pauling (geometry-only) bond orders on the same three structures --------
 # No symmetry resolution exists for a distance-based bond order; the generic
 # matrix path gives n_TS, forming/breaking, imbalance and the Hammond flag.
-R, T, P, lab = BOnts.load_three(DATA / "R.xyz", DATA / "TS.xyz", DATA / "P.xyz", kind="pauling")
-res = BOnts.analyse_matrices(R, T, P, lab)
+R, T, P, lab = synchrots.load_three(DATA / "R.xyz", DATA / "TS.xyz", DATA / "P.xyz", kind="pauling")
+res = synchrots.analyse_matrices(R, T, P, lab)
 print("================ Pauling bond orders from the geometries")
-BOnts.summary(res)
-print(BOnts.bond_table(res["bonding"], lab).to_string(index=False))
+synchrots.summary(res)
+print(synchrots.bond_table(res["bonding"], lab).to_string(index=False))

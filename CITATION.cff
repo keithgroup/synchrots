@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use SynchroTS, or a program derived from it, please cite it as below."
+title: "SynchroTS: transition-state progress and synchronicity from bond orders"
+type: software
+authors:
+  - family-names: Mhatre
+    given-names: Chinmay V.
+    affiliation: University of Pittsburgh
+  - family-names: Zulueta
+    given-names: Barbaro
+    affiliation: University of Pittsburgh
+  - family-names: Keith
+    given-names: John A.
+    affiliation: University of Pittsburgh
+repository-code: "https://github.com/keithgroup/synchrots"
+license: MIT
+version: 0.6.0
+date-released: 2026-12-02

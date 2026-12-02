@@ -11,7 +11,7 @@ Run from the repository root, e.g. `python examples/run_vinylidene_example.py`.
 To analyse your own reaction: produce MinPop reports for R, TS and P with the same atom order and `-symmetry` (for the class analysis), then
 
 ```python
-import BOnts
-res = BOnts.analyse_reaction("R.out", "TS.out", "P.out")
-BOnts.summary(res)
+import synchrots
+res = synchrots.analyse_reaction("R.out", "TS.out", "P.out")
+synchrots.summary(res)
 ```

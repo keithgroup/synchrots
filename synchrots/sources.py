@@ -1,12 +1,12 @@
 """
 Bond-order matrices from sources other than MBS.
 
-The analysis in BOnts.decompose works on any three (N, N) bond-order matrices
+The analysis in synchrots.decompose works on any three (N, N) bond-order matrices
 with the same atom order. This module supplies readers for the other bond
 orders used in the Keith-group comparisons, and a generic file loader:
 
     pauling_from_xyz(path, ...)          Pauling bond orders from a geometry
-                                         (uses scripts/pauling_bo.py if present)
+                                         (synchrots.pauling)
     wiberg_from_gaussian(text_or_path)   Wiberg bond index matrix (NBO, NAO basis)
                                          from a Gaussian/NBO output
     mayer_from_gaussian(text_or_path)    Mayer bond orders from Gaussian
@@ -16,7 +16,7 @@ orders used in the Keith-group comparisons, and a generic file loader:
     load_three(R, TS, P, kind=..., **kw)  the three matrices of a reaction
 
 None of these carry a symmetry (σ/π/δ/φ) resolution; that exists only for
-MinPop reports. Use BOnts.analyse_matrices(BO_R, BO_TS, BO_P, labels) for the
+MinPop reports. Use synchrots.analyse_matrices(BO_R, BO_TS, BO_P, labels) for the
 bonding, antibonding, imbalance and Hammond analysis of any matrices.
 
 Conventions: every reader returns a full symmetric (N, N) array with zero
@@ -54,24 +54,13 @@ def _zero_diag(M):
 # Pauling (geometry)
 # ---------------------------------------------------------------------------
 def _find_pauling_module():
-    try:
-        import pauling_bo  # installed or on sys.path
-        return pauling_bo
-    except ImportError:
-        pass
-    here = os.path.dirname(os.path.abspath(__file__))
-    for cand in (os.path.join(here, "..", "..", "scripts"), os.path.join(here, "..", "scripts")):
-        if os.path.exists(os.path.join(cand, "pauling_bo.py")):
-            sys.path.insert(0, os.path.abspath(cand))
-            import pauling_bo
-            return pauling_bo
-    raise ImportError("pauling_bo.py not found; put scripts/ on PYTHONPATH")
+    from . import pauling
+    return pauling
 
 
 def pauling_from_xyz(path, bonds=None, scale=1.25, **kw):
     """
-    Pauling bond-order matrix n = exp[(D1 - D)/b] from an .xyz file, via
-    scripts/pauling_bo.py. Returns (matrix with zero diagonal, labels).
+    Pauling bond-order matrix n = exp[(D1 - D)/b] from an .xyz file. Returns (matrix with zero diagonal, labels).
     `bonds` (list of (i, j)) fixes the bonded pairs; otherwise they are detected
     from covalent radii scaled by `scale`.
     """

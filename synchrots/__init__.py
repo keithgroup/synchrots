@@ -1,4 +1,4 @@
-"""BOnts -- MBS bond-order parsing (Gaussian logs and MinPop reports) and n_TS
+"""SynchroTS -- transition-state progress and synchronicity from bond orders: MBS bond-order parsing (Gaussian logs and MinPop reports) and n_TS
 bonding / antibonding / symmetry-resolved analysis."""
 
 from .gaussian import (
@@ -50,7 +50,10 @@ from .decompose import (
     summary,
 )
 
-__version__ = "0.2.0"
+from .report import build_report, build_report_from_matrices, write_report
+
+__version__ = "0.6.0"
+__author__ = "Chinmay V. Mhatre, Barbaro Zulueta, John A. Keith"
 
 __all__ = [
     "read_output", "split_jobs", "parse_mbs_condensed", "mbs_bond_orders",
@@ -64,4 +67,5 @@ __all__ = [
     "imbalance", "hammond_bond_order", "imbalance_report",
     "intrinsic_barrier", "leffler_alpha", "compare_with_alpha", "alpha_table", "leffler_from_csv", "alpha_pivot",
     "analyse_by_class", "class_summary", "analyse_matrices", "analyse_files",
+    "build_report", "build_report_from_matrices", "write_report",
 ]
