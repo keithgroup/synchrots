@@ -354,7 +354,7 @@ def hammond_bond_order(im, tol=0.10):
 
 
 def imbalance_report(res, tol=0.10):
-    """Text report of imbalance() and hammond_bond_order() for an analyse_reaction() result."""
+    """Text report of imbalance() and hammond_bond_order() for an analyze_reaction() result."""
     im, hb = res.get("imbalance"), res.get("hammond")
     if im is None:
         return "no imbalance analysis available"
@@ -380,7 +380,7 @@ def imbalance_report(res, tol=0.10):
     return "\n".join(lines)
 
 
-def analyse_by_class(cls_R, cls_TS, cls_P, min_change=1e-6, **kw):
+def analyze_by_class(cls_R, cls_TS, cls_P, min_change=1e-6, **kw):
     """
     Run the complete analysis on each symmetry class as a reaction of its own:
     bonding() (its own n_TS, forming/breaking split, per-bond contributions),
@@ -411,7 +411,7 @@ def analyse_by_class(cls_R, cls_TS, cls_P, min_change=1e-6, **kw):
 
 
 def class_summary(res, labels=None):
-    """Print the per-class analysis (analyse_by_class) in the style of summary()."""
+    """Print the per-class analysis (analyze_by_class) in the style of summary()."""
     lab = labels or res["labels"]
     for c, r in res.get("class_analysis", {}).items():
         d, a, im, hb = r["bonding"], r["anti"], r["imbalance"], r["hammond"]
@@ -430,11 +430,11 @@ def class_summary(res, labels=None):
         print(f"a_excess          : {a['a_excess']:+.4f}")
 
 
-def analyse_matrices(BO_R, BO_TS, BO_P, labels=None, cls=None, **kw):
+def analyze_matrices(BO_R, BO_TS, BO_P, labels=None, cls=None, **kw):
     """
     The full analysis on three bond-order matrices from any source (Pauling,
     Wiberg, Mayer, ReaxFF, a saved matrix, ...). Same return dict as
-    analyse_reaction(); `cls=(cls_R, cls_TS, cls_P)` adds the symmetry split
+    analyze_reaction(); `cls=(cls_R, cls_TS, cls_P)` adds the symmetry split
     when class matrices exist (MinPop only).
     """
     BO_R, BO_TS, BO_P = (np.asarray(m, dtype=float) for m in (BO_R, BO_TS, BO_P))
@@ -449,22 +449,22 @@ def analyse_matrices(BO_R, BO_TS, BO_P, labels=None, cls=None, **kw):
            "class_analysis": {}}
     if cls is not None:
         out["classes"] = bonding_by_class(BO_R, BO_TS, BO_P, cls[0], cls[1], cls[2])
-        out["class_analysis"] = analyse_by_class(cls[0], cls[1], cls[2], **kw)
+        out["class_analysis"] = analyze_by_class(cls[0], cls[1], cls[2], **kw)
     out["imbalance"] = imbalance(BO_R, BO_TS, BO_P, cls=cls)
     out["hammond"] = hammond_bond_order(out["imbalance"])
     return out
 
 
-def analyse_files(path_R, path_TS, path_P, kind="matrix", labels=None, **kw):
+def analyze_files(path_R, path_TS, path_P, kind="matrix", labels=None, **kw):
     """
-    analyse_matrices() on files of one source kind: 'matrix' (npy/csv/json/h5),
+    analyze_matrices() on files of one source kind: 'matrix' (npy/csv/json/h5),
     'pauling' (xyz), 'wiberg' / 'mayer' (Gaussian output), 'reaxff' (LAMMPS
     bonds file). Reader keyword arguments go through `kw` is not supported
-    here; call synchrots.sources.load_three() and analyse_matrices() for that.
+    here; call synchrots.sources.load_three() and analyze_matrices() for that.
     """
     from .sources import load_three
     R, T, P, lab = load_three(path_R, path_TS, path_P, kind=kind)
-    res = analyse_matrices(R, T, P, labels=labels or lab)
+    res = analyze_matrices(R, T, P, labels=labels or lab)
     res["source"] = kind
     return res
 
@@ -472,7 +472,7 @@ def analyse_files(path_R, path_TS, path_P, kind="matrix", labels=None, **kw):
 # --------------------------------------------------------------------------
 # convenience
 # --------------------------------------------------------------------------
-def analyse_reaction(path_R, path_TS, path_P, factor=2.0, labels=None, **kw):
+def analyze_reaction(path_R, path_TS, path_P, factor=2.0, labels=None, **kw):
     """
     Parse three outputs (Gaussian logs or MinPop reports, auto-detected) and
     run both channels. With MinPop -symmetry reports the symmetry-resolved
@@ -503,7 +503,7 @@ def analyse_reaction(path_R, path_TS, path_P, factor=2.0, labels=None, **kw):
         BO_P, _, _ = load_bond_orders(path_P, factor=factor)
         source = "gaussian"
 
-    res = analyse_matrices(BO_R, BO_TS, BO_P, labels=labels or lab, cls=cls, **kw)
+    res = analyze_matrices(BO_R, BO_TS, BO_P, labels=labels or lab, cls=cls, **kw)
     res["source"] = source
     return res
 
@@ -512,7 +512,7 @@ decompose = bonding   # backwards-compatible alias
 
 
 def summary(res):
-    """Print the scalar results of analyse_reaction()."""
+    """Print the scalar results of analyze_reaction()."""
     d, a = res["bonding"], res["anti"]
     print(f"atoms            : {len(res['labels'])}")
     print(f"n_TS             : {d['n_ts']:.4f}")
@@ -540,3 +540,10 @@ def summary(res):
         print(imbalance_report(res))
     if res.get("class_analysis"):
         class_summary(res)
+
+
+# Earlier releases spelled these names "analyse_..."; the old names keep working.
+analyse_by_class = analyze_by_class
+analyse_matrices = analyze_matrices
+analyse_files = analyze_files
+analyse_reaction = analyze_reaction

@@ -11,12 +11,12 @@ HTML file (no network access needed) with three linked views driven by one
 slider:
 
   1. the pathway in 3D, played forwards and backwards, with every bond drawn
-     at a width set by its bond order and coloured as forming or breaking;
+     at a width set by its bond order and colored as forming or breaking;
   2. a bond-order correlation diagram: bond order against the path points;
   3. a progress map: progress of the forming bonds against progress of the
      breaking bonds (or sigma against pi), with the synchronous diagonal.
 
-Every number comes from synchrots.analyse_matrices on the same matrices; the
+Every number comes from synchrots.analyze_matrices on the same matrices; the
 report computes nothing of its own beyond applying the n_TS formulas to each
 path point in place of the transition state. With three files only, the
 motion between R, TS and P is a linear interpolation and the page says so.
@@ -28,7 +28,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .decompose import analyse_matrices, bonding, imbalance, imbalance_report
+from .decompose import analyze_matrices, bonding, imbalance, imbalance_report
 from .gaussian import load_bond_orders, parse_geometry, read_output
 from .minpop import is_minpop_output, load_minpop
 
@@ -186,7 +186,7 @@ def _kabsch(P, Q, rounds=4, tol=1.0):
 def _order_warnings(names, symbols, bos, xyzs=None, jump=3.0):
     """
     Look for signs that the atoms are not numbered the same way in every path
-    point. Two checks between neighbouring points:
+    point. Two checks between neighboring points:
 
       - Bond orders. If exchanging two atoms of the same element in the later
         point makes its bond-order matrix agree much better with the earlier
@@ -242,7 +242,7 @@ def _order_warnings(names, symbols, bos, xyzs=None, jump=3.0):
                             f"{sym[i]}{i + 1})")
     if gaps:
         out.append(f"Discontinuity: atoms move more than {jump:g} \u00c5 in one step between " + "; ".join(gaps) +
-                   ". Those structures are not neighbouring points of one path (another conformer or orientation, "
+                   ". Those structures are not neighboring points of one path (another conformer or orientation, "
                    "or a fragment arriving), so the 3D view cuts from one to the other instead of gliding. The "
                    "bond-order analysis is unaffected as long as the atom numbering is the same.")
     return out
@@ -250,7 +250,7 @@ def _order_warnings(names, symbols, bos, xyzs=None, jump=3.0):
 
 def _segment_cuts(xyzs, symbols, samples=6):
     """
-    For each pair of neighbouring points, True when a straight-line interpolation
+    For each pair of neighboring points, True when a straight-line interpolation
     between them would push atoms through each other (a contact much shorter
     than at either end) or move an atom by more than 2.5 Angstrom. The page shows
     such a step as a cut instead of a glide.
@@ -303,7 +303,7 @@ def build_report(outputs, xyz=None, ts=None, title=None, factor=2.0, min_weight=
       (ii)  the same, plus refined energies (`energies`): for example
             DLPNO-CCSD(T), a composite method or another functional.
       (iii) either of these for a whole pathway: more than three files in
-            path order, with `ts` naming the optimised saddle point.
+            path order, with `ts` naming the optimized saddle point.
 
     outputs    : files in path order, reactant first, product last
     kind       : 'auto' (detect), 'minpop' (MinPop report), 'gaussian'
@@ -314,7 +314,7 @@ def build_report(outputs, xyz=None, ts=None, title=None, factor=2.0, min_weight=
                  bond-order matrices, for IAO or any other scheme)
     xyz        : optional .xyz files, one per output; by default the geometry
                  printed in each output is used
-    ts         : index of the optimised transition state in `outputs`
+    ts         : index of the optimized transition state in `outputs`
                  (default: the middle). Never chosen from the energies.
     energies   : refined energies in hartree: one per output, or three (R, TS, P)
     energy_label : name of the refined method, shown on the page
@@ -445,11 +445,11 @@ def build_report_from_matrices(labels, points, ts=None, symbols=None, title=None
     has_cls = all(p["classes"] is not None for p in pts)
     R, T, P = pts[0], pts[ts], pts[-1]
     cls = (R["classes"], T["classes"], P["classes"]) if has_cls else None
-    res = analyse_matrices(R["bo"], T["bo"], P["bo"], labels=labels, cls=cls)
+    res = analyze_matrices(R["bo"], T["bo"], P["bo"], labels=labels, cls=cls)
     b, im, hm = res["bonding"], res["imbalance"], res["hammond"]
     # the reverse reaction P -> R through the same transition state, from the same code
     rcls = (P["classes"], T["classes"], R["classes"]) if has_cls else None
-    rres = analyse_matrices(P["bo"], T["bo"], R["bo"], labels=labels, cls=rcls)
+    rres = analyze_matrices(P["bo"], T["bo"], R["bo"], labels=labels, cls=rcls)
     rim = rres["imbalance"]
     reverse = {"n_ts": _num(rres["bonding"]["n_ts"]),
                "n_forming_own": _num(rim.get("n_forming_own")), "n_breaking_own": _num(rim.get("n_breaking_own")),
@@ -584,7 +584,7 @@ def main(argv=None):
     ap.add_argument("outputs", nargs="+",
                     help="MinPop reports or Gaussian outputs in path order: reactant first, product last")
     ap.add_argument("--ts", type=int, default=None,
-                    help="position of the optimised transition state among the files, counted from 0 (default: the middle file)")
+                    help="position of the optimized transition state among the files, counted from 0 (default: the middle file)")
     ap.add_argument("--xyz", nargs="+", default=None,
                     help=".xyz geometries, one per output (default: the geometry printed in each output)")
     ap.add_argument("--title", default=None, help="title shown at the top of the report")
@@ -742,13 +742,13 @@ pre{white-space:pre-wrap;font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;
    <span class="pwide"><b>Note printed under the title</b><textarea id="pnote" rows="2" placeholder="method, basis set, anything the reader should know (optional)"></textarea></span>
    <span class="pwide">The page prints as it looks now: the bonds you track, the rotation and zoom of the 3D view, the labels, and the diagram modes. Click the title to edit it. In the print dialog choose "Save as PDF".</span>
   </div></details>
- <details id="copt"><summary>Colours</summary>
+ <details id="copt"><summary>Colors</summary>
   <div class="pgrid">
    <span><b>Atoms</b><span id="catoms" class="crow"></span>
-    <label>set <select id="cpre"><option value="default">SynchroTS</option><option value="jmol">Jmol</option><option value="grey">carbon light grey</option></select></label></span>
+    <label>set <select id="cpre"><option value="default">SynchroTS</option><option value="jmol">Jmol</option><option value="gray">carbon light gray</option></select></label></span>
    <span><b>Bonds, lines and bars</b><span id="clines" class="crow"></span>
-    <label>set <select id="lpre"><option value="default">SynchroTS</option><option value="oi">colour-blind safe (Okabe-Ito)</option><option value="rb">red and blue</option></select></label></span>
-   <span class="pwide"><button id="creset" type="button">Reset all colours</button> The colours apply to the page, to printed pages and to saved figures. This browser remembers them for other SynchroTS reports.</span>
+    <label>set <select id="lpre"><option value="default">SynchroTS</option><option value="oi">color-blind safe (Okabe-Ito)</option><option value="rb">red and blue</option></select></label></span>
+   <span class="pwide"><button id="creset" type="button">Reset all colors</button> The colors apply to the page, to printed pages and to saved figures. This browser remembers them for other SynchroTS reports.</span>
   </div></details>
 </div>
 <h1 id="title" contenteditable="true" spellcheck="false" title="click to edit"></h1>
@@ -776,7 +776,7 @@ pre{white-space:pre-wrap;font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;
  <section class="card c7" id="s3d">
   <div class="hd"><div><h2>The pathway in 3D</h2><p class="sub"><span class="scr">Drag to rotate. </span>Bond width follows the bond order at the current point.</p></div>
    <div class="v3"><label>labels <select id="lab"><option value="tracked">tracked atoms</option><option value="heavy">no hydrogens</option><option value="all">all</option><option value="none">none</option></select></label>
-    <label>background <select id="bg"><option value="#ffffff">white</option><option value="#e9ebee">light grey</option><option value="#8a8f98">grey</option><option value="#2b2e33">dark grey</option><option value="#000000">black</option></select></label>
+    <label>background <select id="bg"><option value="#ffffff">white</option><option value="#e9ebee">light gray</option><option value="#8a8f98">gray</option><option value="#2b2e33">dark gray</option><option value="#000000">black</option></select></label>
     <label><input type="checkbox" id="ekey" checked> element key</label>
     <label><input type="checkbox" id="smooth" checked> glide between points</label>
     <button id="zin" type="button" aria-label="zoom in">+</button><button id="zout" type="button" aria-label="zoom out">−</button><button id="zfit" type="button">fit</button></div></div>
@@ -796,7 +796,7 @@ pre{white-space:pre-wrap;font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;
   <p class="note">On the diagonal, both sets of bonds are at the same fraction of their change (synchronous). The distance of the transition state from the diagonal is the asynchronicity.</p>
  </section>
  <section class="card c7" id="sbo">
-  <div class="hd"><div><h2>Bond orders along the path</h2><p class="sub"><span id="bosub"></span> One line per bond. Coloured lines carry the reaction; grey lines are bonds that stay as they are.</p></div>
+  <div class="hd"><div><h2>Bond orders along the path</h2><p class="sub"><span id="bosub"></span> One line per bond. Colored lines carry the reaction; gray lines are bonds that stay as they are.</p></div>
    <div class="seg" id="boseg"></div></div>
   <svg id="bo" viewBox="0 0 660 360"></svg>
  </section>
@@ -808,7 +808,7 @@ pre{white-space:pre-wrap;font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;
  </section>
  <section class="card c7" id="qcard">
   <h2>Atomic charges along the path</h2>
-  <p class="sub"><span id="qsub"></span> One line per atom of the tracked bonds (every atom when nothing is faded). <span class="qneg" style="color:#0f8a7e;font-weight:600">This colour</span>: the atom gains electrons from reactant to product. <span class="qpos" style="color:#b0307a;font-weight:600">This colour</span>: it loses electrons. Black: its charge changes along the way but returns. Grey: it stays within 0.03 e. The number is the change from R to P.</p>
+  <p class="sub"><span id="qsub"></span> One line per atom of the tracked bonds (every atom when nothing is faded). <span class="qneg" style="color:#0f8a7e;font-weight:600">This color</span>: the atom gains electrons from reactant to product. <span class="qpos" style="color:#b0307a;font-weight:600">This color</span>: it loses electrons. Black: its charge changes along the way but returns. Gray: it stays within 0.03 e. The number is the change from R to P.</p>
   <svg id="qd" viewBox="0 0 660 330"></svg>
  </section>
  <section class="card c5" id="ecard">
@@ -924,8 +924,8 @@ $("subtitle").textContent=`${NA} atoms, ${NF} path points from ${D.source}. The 
  $("tbl").innerHTML=`<table><tr><th>bond A–B</th><th>kind</th><th>change R to P, ${tex(TX`\Delta B_{AB}`)}</th><th>done at TS, ${tex(TX`r_{AB}`)}</th><th>weight, ${tex(TX`w_{AB}`)}</th><th>share of ${NTS}, ${tex(TX`c_{AB}`)}</th></tr>`+
   D.bonds.map(b=>`<tr><td>${b.label}</td><td>${b.kind}</td><td>${b.dP>0?"+":""}${b.dP.toFixed(3)}</td><td>${pct(b.ratio)}</td><td>${b.weight.toFixed(3)}</td><td>${b.contrib.toFixed(3)}</td></tr>`).join("")+"</table>";
  $("geomnote").textContent=!D.geom?"No geometries were found in the files, so the 3D view is empty. Pass --xyz.":
-  (F.some(f=>f.cut)?"Where two neighbouring points are far apart, or a straight glide would push atoms through each other, the view cuts from one to the other. ":"")+(D.note?D.note:D.interpolated?"Only R, TS and P were computed. The motion between them is a straight-line interpolation of the geometries and bond orders, not a computed path.":
-  "Geometries and bond orders are the computed path points; the motion between neighbouring points is interpolated.");
+  (F.some(f=>f.cut)?"Where two neighboring points are far apart, or a straight glide would push atoms through each other, the view cuts from one to the other. ":"")+(D.note?D.note:D.interpolated?"Only R, TS and P were computed. The motion between them is a straight-line interpolation of the geometries and bond orders, not a computed path.":
+  "Geometries and bond orders are the computed path points; the motion between neighboring points is interpolated.");
 })();
 
 /* ---- 3D ---- */
@@ -1166,11 +1166,11 @@ const hop=d=>{playing=false;$("play").textContent="Play";setT(Math.max(0,Math.mi
 $("prev").addEventListener("click",()=>hop(-1));$("next").addEventListener("click",()=>hop(1));
 $("play").addEventListener("click",()=>{playing=!playing;$("play").textContent=playing?"Pause":"Play";if(playing)requestAnimationFrame(step)});
 window.addEventListener("resize",draw3d);
-/* ---- colours: atoms by element, lines by meaning; remembered by the browser ---- */
+/* ---- colors: atoms by element, lines by meaning; remembered by the browser ---- */
 const CPK0=Object.assign({},CPK),LINE0={forming:COL.forming,breaking:COL.breaking,spec:COL.spec,anti:COL.anti,neg:QC.neg,pos:QC.pos};
 const LVAR={forming:"--form",breaking:"--brk",spec:"--spec",anti:"--anti"};
 const LNAME={forming:"forming",breaking:"breaking",spec:"other bonds",anti:"antibonding",neg:"gains electrons",pos:"loses electrons"};
-const APRE={default:CPK0,jmol:{H:"#ffffff",C:"#909090",N:"#3050f8",O:"#ff0d0d",F:"#90e050",Cl:"#1ff01f",Br:"#a62929",I:"#940094",S:"#ffff30",P:"#ff8000",Si:"#f0c8a0",B:"#ffb5b5",Li:"#cc80ff",Na:"#ab5cf2"},grey:Object.assign({},CPK0,{C:"#b9bdc4"})};
+const APRE={default:CPK0,jmol:{H:"#ffffff",C:"#909090",N:"#3050f8",O:"#ff0d0d",F:"#90e050",Cl:"#1ff01f",Br:"#a62929",I:"#940094",S:"#ffff30",P:"#ff8000",Si:"#f0c8a0",B:"#ffb5b5",Li:"#cc80ff",Na:"#ab5cf2"},gray:Object.assign({},CPK0,{C:"#b9bdc4"})};
 const LPRE={default:LINE0,oi:{forming:"#0072b2",breaking:"#d55e00",spec:"#999999",anti:"#cc79a7",neg:"#009e73",pos:"#cc79a7"},rb:{forming:"#1f4fd8",breaking:"#d62728",spec:"#9aa1ab",anti:"#7a4fb3",neg:"#1f4fd8",pos:"#d62728"}};
 const ELS=[];D.atoms.forEach(a=>{if(!ELS.includes(a.sym))ELS.push(a.sym)});ELS.forEach(e=>{if(!CPK[e]){CPK[e]="#c58ad6";CPK0[e]="#c58ad6"}});
 function lineSet(k,v){if(k==="neg"||k==="pos")QC[k]=v;else{COL[k]=v;document.documentElement.style.setProperty(LVAR[k],v)}}
@@ -1178,15 +1178,15 @@ function colApply(save){document.querySelectorAll(".qneg").forEach(e=>e.style.co
  document.querySelectorAll("#catoms input").forEach(i=>i.value=CPK[i.dataset.k]);document.querySelectorAll("#clines input").forEach(i=>i.value=i.dataset.k in QC?QC[i.dataset.k]:COL[i.dataset.k]);
  refocus();drawMap();drawE();cursor();
  if(save)try{const a={},l={};ELS.forEach(e=>{if(CPK[e]!==CPK0[e])a[e]=CPK[e]});Object.keys(LINE0).forEach(k=>{const v=k in QC?QC[k]:COL[k];if(v!==LINE0[k])l[k]=v});
-  localStorage.setItem("synchrots.colours",JSON.stringify({a,l}))}catch(e){}}
-$("catoms").innerHTML=ELS.map(e=>`<label><input type="color" data-k="${e}" aria-label="colour of ${e}">${e}</label>`).join("");
-$("clines").innerHTML=Object.keys(LINE0).map(k=>`<label><input type="color" data-k="${k}" aria-label="colour: ${LNAME[k]}">${LNAME[k]}</label>`).join("");
+  localStorage.setItem("synchrots.colors",JSON.stringify({a,l}))}catch(e){}}
+$("catoms").innerHTML=ELS.map(e=>`<label><input type="color" data-k="${e}" aria-label="color of ${e}">${e}</label>`).join("");
+$("clines").innerHTML=Object.keys(LINE0).map(k=>`<label><input type="color" data-k="${k}" aria-label="color: ${LNAME[k]}">${LNAME[k]}</label>`).join("");
 $("catoms").addEventListener("input",e=>{CPK[e.target.dataset.k]=e.target.value;colApply(true)});
 $("clines").addEventListener("input",e=>{lineSet(e.target.dataset.k,e.target.value);colApply(true)});
 $("cpre").addEventListener("change",()=>{const p=APRE[$("cpre").value];ELS.forEach(e=>{CPK[e]=p[e]||CPK0[e]});colApply(true)});
 $("lpre").addEventListener("change",()=>{const p=LPRE[$("lpre").value];Object.keys(LINE0).forEach(k=>lineSet(k,p[k]));colApply(true)});
 $("creset").addEventListener("click",()=>{BG="#ffffff";$("bg").value=BG;try{localStorage.removeItem("synchrots.background")}catch(e){}ELS.forEach(e=>{CPK[e]=CPK0[e]});Object.keys(LINE0).forEach(k=>lineSet(k,LINE0[k]));$("cpre").value="default";$("lpre").value="default";colApply(true)});
-const colLoad=()=>{try{const o=JSON.parse(localStorage.getItem("synchrots.colours")||"null"),ok=v=>/^#[0-9a-f]{6}$/i.test(v);if(!o)return;
+const colLoad=()=>{try{const o=JSON.parse(localStorage.getItem("synchrots.colors")||"null"),ok=v=>/^#[0-9a-f]{6}$/i.test(v);if(!o)return;
  Object.keys(o.a||{}).forEach(e=>{if(ok(o.a[e]))CPK[e]=o.a[e]});Object.keys(o.l||{}).forEach(k=>{if(k in LINE0&&ok(o.l[k]))lineSet(k,o.l[k])})}catch(e){}};
 /* ---- one figure as a file: PNG or PDF at a chosen resolution, or SVG (vector) ---- */
 const SVGCSS='text{font:12.5px system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;fill:'+COL.ink+'}.mute{fill:'+COL.mute+'}.sm{font-size:11.5px}'+
@@ -1232,7 +1232,7 @@ function lzw(idx){const out=[];let cur=0,bits=0,size=9,next=258,dict=new Map();
   if(v!==undefined)p=v;else{emit(p);if(next<4096){dict.set(key,next++);if(next>(1<<size)&&size<12)size++}else{emit(256);dict=new Map();size=9;next=258}p=k}}
  emit(p);emit(257);if(bits>0)out.push(cur&255);return out}
 function gifBuild(frames,W,H,delayCs){
- /* one palette for all frames: the 256 most common colours at 5 bits per channel, every pixel mapped to the nearest */
+ /* one palette for all frames: the 256 most common colors at 5 bits per channel, every pixel mapped to the nearest */
  const hist=new Uint32Array(32768);frames.forEach(px=>{for(let i=0;i<px.length;i+=8)hist[(px[i]>>3)<<10|(px[i+1]>>3)<<5|px[i+2]>>3]++});
  const bins=[];for(let b=0;b<32768;b++)if(hist[b])bins.push(b);bins.sort((a,b)=>hist[b]-hist[a]);
  const pal=bins.slice(0,256),ex=v=>v<<3|v>>2,pr=pal.map(b=>ex(b>>10)),pg=pal.map(b=>ex(b>>5&31)),pb=pal.map(b=>ex(b&31)),map=new Int16Array(32768).fill(-1);

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Example: the same SN2 model reaction (OH- + CH3F -> CH3OH + F-) analysed from
+Example: the same SN2 model reaction (OH- + CH3F -> CH3OH + F-) analyzed from
 MinPop reports instead of Gaussian logs, with the symmetry-resolved n_TS.
 
 The three files in examples/data/minpop/ were produced with
@@ -27,7 +27,7 @@ def main():
     np.set_printoptions(precision=4, suppress=True, linewidth=140)
 
     # ---- 1. the three MinPop reports (auto-detected) ---------------------
-    res = synchrots.analyse_reaction(DATA / "sn2_R.out", DATA / "sn2_TS.out", DATA / "sn2_P.out")
+    res = synchrots.analyze_reaction(DATA / "sn2_R.out", DATA / "sn2_TS.out", DATA / "sn2_P.out")
     print("source:", res["source"], "  labels:", res["labels"], "\n")
 
     # ---- 2. scalar summary, now with n_TS by symmetry class --------------

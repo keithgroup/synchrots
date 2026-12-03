@@ -16,7 +16,7 @@ orders, and a generic file loader:
     load_three(R, TS, P, kind=..., **kw)  the three matrices of a reaction
 
 None of these carry a symmetry (σ/π/δ/φ) resolution; that exists only for
-MinPop reports. Use synchrots.analyse_matrices(BO_R, BO_TS, BO_P, labels) for the
+MinPop reports. Use synchrots.analyze_matrices(BO_R, BO_TS, BO_P, labels) for the
 bonding, antibonding, imbalance and Hammond analysis of any matrices.
 
 Conventions: every reader returns a full symmetric (N, N) array with zero
@@ -196,7 +196,7 @@ def load_matrix(path, key=None, index=None, delimiter=None):
     Load an (N, N) matrix from .npy, .npz (key), .csv/.txt (numeric, a header
     row and a label column are skipped if present), .json (list of lists or
     {'matrix': ...}), or .h5/.hdf5 (dataset `key`, optional first-axis `index`).
-    Diagonal is zeroed and the matrix symmetrised.
+    Diagonal is zeroed and the matrix symmetrized.
     """
     p = str(path)
     ext = os.path.splitext(p)[1].lower()

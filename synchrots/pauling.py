@@ -14,7 +14,7 @@ Matrix convention (matches the manuscript plan AND Gaussian's Mayer block):
   - diagonal (i,i): row sum = empirical valence of atom i
     (the bond-valence-sum analog; Brown & Altermatt 1985)
 
-USE AS A LIBRARY (added for pipeline integration; CLI behaviour unchanged):
+USE AS A LIBRARY (added for pipeline integration; CLI behavior unchanged):
   from pauling_bo import bond_order_matrix, from_atoms
   M = bond_order_matrix(symbols, coords, bonds=bonds)      # list-of-lists or ndarray
   M = from_atoms(ase_atoms, bonds=bonds, as_numpy=True)    # ASE Atoms -> ndarray

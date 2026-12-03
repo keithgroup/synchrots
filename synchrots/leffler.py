@@ -50,7 +50,7 @@ def _to_kcal(x, unit):
 
 def intrinsic_barrier(dE, dE_act, unit="kcal"):
     """
-    Marcus intrinsic barrier dE0 from eq. (2), in kcal/mol. Vectorised.
+    Marcus intrinsic barrier dE0 from eq. (2), in kcal/mol. Vectorized.
     Returns (dE0, region) with region 'normal', 'inverted' or 'none'
     (no real root: dE_act below what any parabola pair allows).
     """
@@ -75,7 +75,7 @@ def intrinsic_barrier(dE, dE_act, unit="kcal"):
 
 def leffler_alpha(dE, dE_act, unit="kcal"):
     """
-    Leffler coefficient alpha = 1/2 + dE/(8 dE0) from eq. (3). Vectorised.
+    Leffler coefficient alpha = 1/2 + dE/(8 dE0) from eq. (3). Vectorized.
 
     Parameters
     ----------
@@ -106,7 +106,7 @@ def leffler_alpha(dE, dE_act, unit="kcal"):
 def compare_with_alpha(res, alpha, tol=0.10):
     """
     Set the energy-based position alpha against the bond-order positions of an
-    analyse_reaction()/analyse_matrices() result.
+    analyze_reaction()/analyze_matrices() result.
 
     Returns dict with
       alpha, n_ts, deviation = n_ts - alpha

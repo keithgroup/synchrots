@@ -16,7 +16,7 @@ import synchrots
 DATA = Path(__file__).resolve().parent / "data" / "vinylidene"
 
 for method in ("rohf", "pbe"):
-    res = synchrots.analyse_reaction(DATA / f"{method}_R.out", DATA / f"{method}_TS.out",
+    res = synchrots.analyze_reaction(DATA / f"{method}_R.out", DATA / f"{method}_TS.out",
                                 DATA / f"{method}_P.out")
     print(f"================ {method.upper()}/6-31G* -> STO-3G   atoms {res['labels']}")
     synchrots.summary(res)
@@ -28,7 +28,7 @@ for method in ("rohf", "pbe"):
 # No symmetry resolution exists for a distance-based bond order; the generic
 # matrix path gives n_TS, forming/breaking, imbalance and the Hammond flag.
 R, T, P, lab = synchrots.load_three(DATA / "R.xyz", DATA / "TS.xyz", DATA / "P.xyz", kind="pauling")
-res = synchrots.analyse_matrices(R, T, P, lab)
+res = synchrots.analyze_matrices(R, T, P, lab)
 print("================ Pauling bond orders from the geometries")
 synchrots.summary(res)
 print(synchrots.bond_table(res["bonding"], lab).to_string(index=False))

@@ -23,7 +23,7 @@ def main():
     np.set_printoptions(precision=4, suppress=True, linewidth=140)
 
     # ---- 1. parse the three Gaussian outputs ----------------------------
-    res = synchrots.analyse_reaction(DATA / "sn2_R.log",
+    res = synchrots.analyze_reaction(DATA / "sn2_R.log",
                                 DATA / "sn2_TS.log",
                                 DATA / "sn2_P.log")
     labels = res["labels"]

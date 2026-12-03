@@ -13,7 +13,7 @@ FILES = [DATA / f"sn2_{s}.log" for s in ("R", "TS", "P")]
 
 @pytest.fixture(scope="module")
 def result():
-    return synchrots.analyse_reaction(*FILES)
+    return synchrots.analyze_reaction(*FILES)
 
 
 def test_parse_shape_and_electrons():
@@ -77,7 +77,7 @@ MP_FILES = [MP / f"sn2_{s}.out" for s in ("R", "TS", "P")]
 
 @pytest.fixture(scope="module")
 def mp_result():
-    return synchrots.analyse_reaction(*MP_FILES)
+    return synchrots.analyze_reaction(*MP_FILES)
 
 
 def test_minpop_detect_and_labels(mp_result):
@@ -130,7 +130,7 @@ def test_class_split_exact_on_synthetic_matrices():
 
 def test_mixed_sources_rejected():
     with pytest.raises(ValueError):
-        synchrots.analyse_reaction(FILES[0], MP_FILES[1], FILES[2])
+        synchrots.analyze_reaction(FILES[0], MP_FILES[1], FILES[2])
 
 
 # ---------------------------------------------------------------------------
@@ -167,7 +167,7 @@ VIN = DATA / "vinylidene"
 
 
 def test_vinylidene_imbalanced():
-    res = synchrots.analyse_reaction(VIN / "pbe_R.out", VIN / "pbe_TS.out", VIN / "pbe_P.out")
+    res = synchrots.analyze_reaction(VIN / "pbe_R.out", VIN / "pbe_TS.out", VIN / "pbe_P.out")
     h, im = res["hammond"], res["imbalance"]
     assert h["verdict"] == "imbalanced" and h["violation"] > 0.2
     assert im["asynchronicity"] > 0.3          # H-bond breaking far ahead of forming
@@ -176,7 +176,7 @@ def test_vinylidene_imbalanced():
 
 
 def test_class_analysis_matches_own_progress():
-    res = synchrots.analyse_reaction(VIN / "pbe_R.out", VIN / "pbe_TS.out", VIN / "pbe_P.out")
+    res = synchrots.analyze_reaction(VIN / "pbe_R.out", VIN / "pbe_TS.out", VIN / "pbe_P.out")
     ca, cls = res["class_analysis"], res["classes"]
     for c in ca:
         assert np.isclose(ca[c]["bonding"]["n_ts"], cls["own_progress"][c])
@@ -226,8 +226,8 @@ def test_load_matrix_csv_roundtrip(tmp_path):
     assert np.allclose(synchrots.load_matrix(tmp_path / "m.npy"), A)
 
 
-def test_analyse_matrices_matches_analyse_reaction(mp_result):
-    res = synchrots.analyse_matrices(mp_result["BO_R"], mp_result["BO_TS"], mp_result["BO_P"],
+def test_analyze_matrices_matches_analyze_reaction(mp_result):
+    res = synchrots.analyze_matrices(mp_result["BO_R"], mp_result["BO_TS"], mp_result["BO_P"],
                                 labels=mp_result["labels"])
     assert np.isclose(res["bonding"]["n_ts"], mp_result["bonding"]["n_ts"])
     assert res["hammond"]["verdict"] == mp_result["hammond"]["verdict"]
@@ -239,14 +239,14 @@ def test_pauling_from_xyz():
     except ImportError:
         pytest.skip("pauling module not available")
     assert lab == ["C1", "C2", "H3", "H4"]
-    res = synchrots.analyse_matrices(R, T, P, lab)
+    res = synchrots.analyze_matrices(R, T, P, lab)
     assert 0 < res["bonding"]["n_ts"] < 1
 
 
 # ---------------------------------------------------------------------------
 # Leffler coefficient (Marcus), optional energy-based comparison
 # ---------------------------------------------------------------------------
-def test_marcus_roundtrip_vectorised():
+def test_marcus_roundtrip_vectorized():
     dE0 = 20.0
     dE = np.array([-30.0, 0.0, 10.0])
     dEa = dE0 + dE / 2 + dE ** 2 / (16 * dE0)
@@ -262,7 +262,7 @@ def test_leffler_edge_cases():
 
 
 def test_compare_with_alpha_vinylidene():
-    res = synchrots.analyse_reaction(VIN / "pbe_R.out", VIN / "pbe_TS.out", VIN / "pbe_P.out")
+    res = synchrots.analyze_reaction(VIN / "pbe_R.out", VIN / "pbe_TS.out", VIN / "pbe_P.out")
     a = synchrots.leffler_alpha(-77.2114881602136 + 77.1420226225458,
                            -77.1384206030545 + 77.1420226225458, unit="hartree")
     c = synchrots.compare_with_alpha(res, a["alpha"])
@@ -305,7 +305,7 @@ def _report_data(html):
 
 def test_report_numbers_equal_the_analysis():
     files = [VIN / "pbe_R.out", VIN / "pbe_TS.out", VIN / "pbe_P.out"]
-    res = synchrots.analyse_reaction(*files)
+    res = synchrots.analyze_reaction(*files)
     html = synchrots.build_report(files, title="vinylidene")
     d = _report_data(html)
     s = d["summary"]
@@ -342,7 +342,7 @@ def test_report_from_matrices_energies_and_units():
     pts = [{"bo": r["bo"], "classes": r["classes"], "energy": e} for r, e in zip(reps, (-77.0, -76.99, -77.05))]
     html = synchrots.build_report_from_matrices(lab, pts, title="m", sigma_unit=0.7, pi_unit=0.4, note="a note")
     d = _report_data(html)
-    res = synchrots.analyse_reaction(VIN / "pbe_R.out", VIN / "pbe_TS.out", VIN / "pbe_P.out")
+    res = synchrots.analyze_reaction(VIN / "pbe_R.out", VIN / "pbe_TS.out", VIN / "pbe_P.out")
     assert abs(d["summary"]["n_ts"] - res["bonding"]["n_ts"]) < 1e-12
     assert d["has_e"] and not d["geom"] and d["units"] == {"sigma": 0.7, "pi": 0.4} and d["note"] == "a note"
     assert np.allclose([f["E"] for f in d["frames"]], [0.0, 0.01 * 627.5095, -0.05 * 627.5095], atol=0.01)
@@ -383,7 +383,7 @@ def test_report_three_ways_of_use(tmp_path):
     # no energies at all
     assert _report_data(synchrots.build_report(files, scf_energy=False))["energy"] is None
     # saved matrices (IAO or any other scheme) with charges supplied
-    res = synchrots.analyse_reaction(*files)
+    res = synchrots.analyze_reaction(*files)
     mats = []
     for k, key in enumerate(("BO_R", "BO_TS", "BO_P")):
         f = tmp_path / f"m{k}.npy"; np.save(f, res[key]); mats.append(f)
@@ -427,7 +427,7 @@ def test_report_kinds_pauling_mayer_reaxff(tmp_path):
     xyz = [VIN / "R.xyz", VIN / "TS.xyz", VIN / "P.xyz"]
     # Pauling: straight from the geometries, detected from the .xyz ending
     R, T, P, lab = synchrots.load_three(*xyz, kind="pauling")
-    ref = synchrots.analyse_matrices(R, T, P, lab)
+    ref = synchrots.analyze_matrices(R, T, P, lab)
     for kind in ("auto", "pauling"):
         d = _report_data(synchrots.build_report(xyz, kind=kind))
         assert abs(d["summary"]["n_ts"] - ref["bonding"]["n_ts"]) < 1e-12
@@ -446,7 +446,7 @@ def test_report_kinds_pauling_mayer_reaxff(tmp_path):
         f = tmp_path / f"m{k}.log"; f.write_text(block % (a, a, e)); files.append(f)
     d = _report_data(synchrots.build_report(files, kind="mayer"))
     Ms = [synchrots.mayer_from_gaussian(str(f))[0] for f in files]
-    assert abs(d["summary"]["n_ts"] - synchrots.analyse_matrices(*Ms)["bonding"]["n_ts"]) < 1e-12
+    assert abs(d["summary"]["n_ts"] - synchrots.analyze_matrices(*Ms)["bonding"]["n_ts"]) < 1e-12
     assert "Mayer" in d["source"] and abs(d["energy"]["barrier"] - 0.01 * 627.5095) < 0.01
     # ReaxFF: LAMMPS bonds files
     files = []
@@ -457,7 +457,7 @@ def test_report_kinds_pauling_mayer_reaxff(tmp_path):
         files.append(f)
     d = _report_data(synchrots.build_report(files, kind="reaxff"))
     Ms = [synchrots.reaxff_from_lammps(f)[0] for f in files]
-    assert abs(d["summary"]["n_ts"] - synchrots.analyse_matrices(*Ms)["bonding"]["n_ts"]) < 1e-12
+    assert abs(d["summary"]["n_ts"] - synchrots.analyze_matrices(*Ms)["bonding"]["n_ts"]) < 1e-12
     assert "ReaxFF" in d["source"] and not d["geom"] and len(d["atoms"]) == 3
     assert set(report.KINDS) >= {"mayer", "pauling", "reaxff"}
 
@@ -532,3 +532,8 @@ def json_load(p):
 def test_every_element_has_a_symbol():
     from synchrots.gaussian import SYMBOL
     assert SYMBOL[3] == "Li" and SYMBOL[46] == "Pd" and SYMBOL[78] == "Pt" and len(SYMBOL) == 103
+
+
+def test_old_spellings_still_work():
+    assert synchrots.analyse_reaction is synchrots.analyze_reaction
+    assert synchrots.analyse_matrices is synchrots.analyze_matrices
