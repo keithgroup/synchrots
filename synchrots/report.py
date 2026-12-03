@@ -97,14 +97,25 @@ def _natural_charges(text):
     return np.array(q) if q else None
 
 
-KINDS = ("auto", "minpop", "gaussian", "nao", "matrix")
+KINDS = ("auto", "minpop", "gaussian", "nao", "mayer", "pauling", "reaxff", "matrix")
 
 
 def _load_point(path, factor, kind="auto"):
     """One path point: bond orders and, where the file has them, the sigma/pi
     matrices, geometry, SCF energy and atomic charges."""
-    from .sources import _H_WIBERG, load_matrix, wiberg_from_gaussian
+    from .sources import (_H_WIBERG, load_matrix, mayer_from_gaussian, pauling_from_xyz,
+                          reaxff_from_lammps, wiberg_from_gaussian)
     ext = Path(path).suffix.lower()
+    blank = {"classes": None, "symbols": None, "xyz": None, "energy": None, "charges": None}
+    if kind == "pauling" or (kind == "auto" and ext == ".xyz"):
+        M, labels = pauling_from_xyz(path)           # bond orders from the geometry itself
+        sym, xyz = _read_xyz(path)
+        return dict(blank, bo=np.asarray(M, float), labels=list(labels), symbols=sym, xyz=xyz,
+                    kind="Pauling bond orders (from the geometries)")
+    if kind == "reaxff":
+        M, _ = reaxff_from_lammps(path)
+        return dict(blank, bo=np.asarray(M, float), labels=[str(i + 1) for i in range(M.shape[0])],
+                    kind="ReaxFF bond orders (LAMMPS)")
     if kind == "matrix" or (kind == "auto" and ext in (".npy", ".npz", ".csv", ".json", ".h5", ".hdf5", ".dat")):
         M = np.asarray(load_matrix(path), float)
         M = M - np.diag(np.diag(M))
@@ -127,6 +138,14 @@ def _load_point(path, factor, kind="auto"):
         bo, labels, _ = load_bond_orders(path, factor=factor)
         charges = _mbs_charges(text)
         name = "Gaussian minimal-basis (MBS) populations"
+    elif kind == "mayer":
+        bo, _ = mayer_from_gaussian(text)
+        if bo is None:
+            raise ValueError(f"{path}: no 'Atomic Valencies and Mayer Atomic Bond Orders' block found")
+        _, sym0, _ = parse_geometry(text)
+        labels = [f"{a}{i + 1}" for i, a in enumerate(sym0)] if sym0 else [str(i + 1) for i in range(len(bo))]
+        charges = _mbs_charges(text)
+        name = "Gaussian output (Mayer bond orders)"
     elif kind == "nao":
         bo, labels = wiberg_from_gaussian(text)
         if bo is None:
@@ -168,7 +187,7 @@ def _mat(M):
 # ---------------------------------------------------------------------------
 def build_report(outputs, xyz=None, ts=None, title=None, factor=2.0, min_weight=1e-2,
                  kind="auto", energies=None, energy_label=None, scf_energy=True, charges=None,
-                 sigma_unit=0.6, pi_unit=0.5):
+                 sigma_unit=None, pi_unit=0.5):
     """
     Build the report from path-ordered files. Returns the HTML text.
 
@@ -183,7 +202,9 @@ def build_report(outputs, xyz=None, ts=None, title=None, factor=2.0, min_weight=
     outputs    : files in path order, reactant first, product last
     kind       : 'auto' (detect), 'minpop' (MinPop report), 'gaussian'
                  (Gaussian MBS populations), 'nao' (NBO output: Wiberg indices
-                 in the NAO basis, natural charges) or 'matrix' (saved
+                 in the NAO basis, natural charges), 'mayer' (Gaussian output
+                 with the Mayer bond-order block), 'pauling' (.xyz geometries),
+                 'reaxff' (LAMMPS fix reaxff/bonds files) or 'matrix' (saved
                  bond-order matrices, for IAO or any other scheme)
     xyz        : optional .xyz files, one per output; by default the geometry
                  printed in each output is used
@@ -196,7 +217,10 @@ def build_report(outputs, xyz=None, ts=None, title=None, factor=2.0, min_weight=
                  files do not carry them (for example with kind='matrix')
     min_weight : smallest share of the total product change for a bond to
                  count as reacting
-    sigma_unit, pi_unit : bond order drawn as one full line in the 3D view
+    sigma_unit, pi_unit : bond order drawn as one full line in the 3D view.
+                 sigma_unit defaults to 0.6 for minimal-basis populations
+                 (MinPop, Gaussian MBS) and to 1.0 for the other bond orders,
+                 whose scale puts a single bond near 1.
     """
     outputs = [str(p) for p in outputs]
     if len(outputs) < 3:
@@ -215,6 +239,8 @@ def build_report(outputs, xyz=None, ts=None, title=None, factor=2.0, min_weight=
             raise ValueError("give one set of charges per output")
         for p, q in zip(pts, charges):
             p["charges"] = np.asarray(q, float)
+    if sigma_unit is None:
+        sigma_unit = 0.6 if pts[0]["kind"].startswith(("MinPop", "Gaussian minimal-basis")) else 1.0
     labels = pts[0]["labels"]
     if pts[0]["symbols"] and all(l.isdigit() for l in labels) and len(pts[0]["symbols"]) == len(labels):
         labels = [f"{s}{i + 1}" for i, s in enumerate(pts[0]["symbols"])]
@@ -419,8 +445,11 @@ def main(argv=None):
     ap.add_argument("--title", default=None, help="title shown at the top of the report")
     ap.add_argument("--kind", choices=KINDS, default="auto",
                     help="what the files are: minpop (MinPop reports), gaussian (Gaussian MBS populations), "
-                         "nao (NBO output: Wiberg indices in the NAO basis), matrix (saved bond-order matrices, "
-                         "for IAO or any other scheme); default: detect")
+                         "nao (NBO output: Wiberg indices in the NAO basis), mayer (Gaussian output with the "
+                         "Mayer bond-order block), pauling (.xyz geometries; bond orders from distances), "
+                         "reaxff (LAMMPS fix reaxff/bonds files; give --xyz for the 3D view), matrix (saved "
+                         "bond-order matrices, for IAO or any other scheme); default: detect "
+                         "(.xyz files are read as pauling)")
     ap.add_argument("--energies", default=None,
                     help="refined energies (DLPNO-CCSD(T), a composite method, another functional): text file "
                          "with one energy in hartree per output, or three values for R, TS and P")
@@ -430,8 +459,9 @@ def main(argv=None):
     ap.add_argument("--charges", default=None,
                     help="text file of atomic charges, one line per output and one column per atom, for files "
                          "that carry no charges (for example --kind matrix)")
-    ap.add_argument("--sigma-unit", type=float, default=0.6,
-                    help="sigma bond order drawn as one full line in the 3D view (default 0.6)")
+    ap.add_argument("--sigma-unit", type=float, default=None,
+                    help="bond order drawn as one full line in the 3D view (default 0.6 for minimal-basis "
+                         "populations, 1.0 for other bond orders)")
     ap.add_argument("--pi-unit", type=float, default=0.5,
                     help="pi bond order that adds one more line, for double and triple bonds (default 0.5)")
     ap.add_argument("--factor", type=float, default=2.0,
@@ -838,7 +868,7 @@ function drawMap(){
 
 /* ---- contributions ---- */
 function drawBars(){
- const sv=$("bars");sv.innerHTML="";const bs=shownBonds().slice(0,9),rh=30,L=92,W=420,Rm=96,pw=W-L-Rm,H=bs.length*rh+44;sv.setAttribute("viewBox",`0 0 ${W} ${H}`);
+ const sv=$("bars");sv.innerHTML="";const bs=shownBonds().slice(0,9),rh=30,L=86,W=420,Rm=118,pw=W-L-Rm,H=bs.length*rh+44;sv.setAttribute("viewBox",`0 0 ${W} ${H}`);
  const mx=Math.max(...bs.map(b=>Math.abs(b.contrib)),.05),lo=Math.min(0,...bs.map(b=>b.contrib)),X=v=>L+pw*(v-lo)/(mx-lo);
  el(sv,"line",{x1:X(0),x2:X(0),y1:6,y2:bs.length*rh+10,stroke:COL.mute});
  bs.forEach((b,r)=>{const y=12+r*rh,c=COL[b.kind];el(sv,"text",{x:L-10,y:y+15,"text-anchor":"end","font-weight":600},b.label);
@@ -867,12 +897,12 @@ window.addEventListener("resize",draw3d);
 function refocus(){focus=$("focus").checked;thr=+$("thr").value;const n=shownBonds().length;
  $("focusn").textContent=focus?`Showing ${n} of ${D.bonds.length} reacting bonds.`:"";drawBO();drawBars();drawQ();draw3d();cursor()}
 $("focus").addEventListener("change",refocus);$("thr").addEventListener("change",()=>{$("focus").checked=true;refocus()});
-$("bosub").innerHTML="Bond order "+tex(TX`B_{AB}`)+" of each atom pair A–B (its σ and π parts are "+tex(TX`B^{\sigma}_{AB}`)+" and "+tex(TX`B^{\pi}_{AB}`)+").";
+$("bosub").innerHTML="Bond order "+tex(TX`B_{AB}`)+" of each atom pair A–B"+(D.has_cls?" (its σ and π parts are "+tex(TX`B^{\sigma}_{AB}`)+" and "+tex(TX`B^{\pi}_{AB}`)+").":".");
 $("wsym").innerHTML=tex(TX`w_{AB}`)+" in "+tex(TX`n_{\mathrm{TS}}`);
 $("qsub").innerHTML="Atomic charge "+tex(TX`q_{A}`)+" of each atom A.";
 $("esub").innerHTML=tex(TX`\Delta E`)+" is the energy relative to the reactant. ";
 $("barsub").innerHTML="Bar: share "+tex(TX`c_{AB}`)+" of "+tex(TX`n_{\mathrm{TS}}`)+" from each bond. In brackets: how far that bond is at the transition state, "+tex(TX`r_{AB}`)+".";
-$("multnote").textContent=`Lines per bond: one full line is a σ bond order of ${D.units.sigma}; each further ${D.units.pi} of π bond order adds a line, so double and triple bonds show two and three lines. A thin dashed line is a partial bond.`+(D.has_cls?"":" No σ/π split was available, so the total bond order sets the number of lines.");
+$("multnote").textContent=D.has_cls?`Lines per bond: one full line is a σ bond order of ${D.units.sigma}; each further ${D.units.pi} of π bond order adds a line, so double and triple bonds show two and three lines. A thin dashed line is a partial bond.`:`Lines per bond: one line for every ${D.units.sigma} of bond order, so double and triple bonds show two and three lines. A thin dashed line is a partial bond.`;
 drawBO();drawMap();drawBars();drawE();drawQ();
 if(!D.has_e&&D.has_q)$("qcard").className="card c12";if(D.has_e&&!D.has_q)$("ecard").className="card c12";setT(D.ts);
 </script></body></html>

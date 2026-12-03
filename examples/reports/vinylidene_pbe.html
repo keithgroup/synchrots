@@ -383,7 +383,7 @@ function drawMap(){
 
 /* ---- contributions ---- */
 function drawBars(){
- const sv=$("bars");sv.innerHTML="";const bs=shownBonds().slice(0,9),rh=30,L=92,W=420,Rm=96,pw=W-L-Rm,H=bs.length*rh+44;sv.setAttribute("viewBox",`0 0 ${W} ${H}`);
+ const sv=$("bars");sv.innerHTML="";const bs=shownBonds().slice(0,9),rh=30,L=86,W=420,Rm=118,pw=W-L-Rm,H=bs.length*rh+44;sv.setAttribute("viewBox",`0 0 ${W} ${H}`);
  const mx=Math.max(...bs.map(b=>Math.abs(b.contrib)),.05),lo=Math.min(0,...bs.map(b=>b.contrib)),X=v=>L+pw*(v-lo)/(mx-lo);
  el(sv,"line",{x1:X(0),x2:X(0),y1:6,y2:bs.length*rh+10,stroke:COL.mute});
  bs.forEach((b,r)=>{const y=12+r*rh,c=COL[b.kind];el(sv,"text",{x:L-10,y:y+15,"text-anchor":"end","font-weight":600},b.label);
@@ -412,12 +412,12 @@ window.addEventListener("resize",draw3d);
 function refocus(){focus=$("focus").checked;thr=+$("thr").value;const n=shownBonds().length;
  $("focusn").textContent=focus?`Showing ${n} of ${D.bonds.length} reacting bonds.`:"";drawBO();drawBars();drawQ();draw3d();cursor()}
 $("focus").addEventListener("change",refocus);$("thr").addEventListener("change",()=>{$("focus").checked=true;refocus()});
-$("bosub").innerHTML="Bond order "+tex(TX`B_{AB}`)+" of each atom pair A–B (its σ and π parts are "+tex(TX`B^{\sigma}_{AB}`)+" and "+tex(TX`B^{\pi}_{AB}`)+").";
+$("bosub").innerHTML="Bond order "+tex(TX`B_{AB}`)+" of each atom pair A–B"+(D.has_cls?" (its σ and π parts are "+tex(TX`B^{\sigma}_{AB}`)+" and "+tex(TX`B^{\pi}_{AB}`)+").":".");
 $("wsym").innerHTML=tex(TX`w_{AB}`)+" in "+tex(TX`n_{\mathrm{TS}}`);
 $("qsub").innerHTML="Atomic charge "+tex(TX`q_{A}`)+" of each atom A.";
 $("esub").innerHTML=tex(TX`\Delta E`)+" is the energy relative to the reactant. ";
 $("barsub").innerHTML="Bar: share "+tex(TX`c_{AB}`)+" of "+tex(TX`n_{\mathrm{TS}}`)+" from each bond. In brackets: how far that bond is at the transition state, "+tex(TX`r_{AB}`)+".";
-$("multnote").textContent=`Lines per bond: one full line is a σ bond order of ${D.units.sigma}; each further ${D.units.pi} of π bond order adds a line, so double and triple bonds show two and three lines. A thin dashed line is a partial bond.`+(D.has_cls?"":" No σ/π split was available, so the total bond order sets the number of lines.");
+$("multnote").textContent=D.has_cls?`Lines per bond: one full line is a σ bond order of ${D.units.sigma}; each further ${D.units.pi} of π bond order adds a line, so double and triple bonds show two and three lines. A thin dashed line is a partial bond.`:`Lines per bond: one line for every ${D.units.sigma} of bond order, so double and triple bonds show two and three lines. A thin dashed line is a partial bond.`;
 drawBO();drawMap();drawBars();drawE();drawQ();
 if(!D.has_e&&D.has_q)$("qcard").className="card c12";if(D.has_e&&!D.has_q)$("ecard").className="card c12";setT(D.ts);
 </script></body></html>

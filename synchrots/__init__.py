@@ -1,5 +1,8 @@
-"""SynchroTS -- transition-state progress and synchronicity from bond orders: MBS bond-order parsing (Gaussian logs and MinPop reports) and n_TS
-bonding / antibonding / symmetry-resolved analysis."""
+"""SynchroTS -- transition-state progress (n_TS) and synchronicity from bond orders.
+
+The analysis works on any bond-order matrices (MBS populations from Gaussian or
+MinPop, Wiberg/NAO, IAO, Mayer, Pauling, ReaxFF, or saved matrices). MinPop
+adds the sigma/pi/delta/phi decomposition, which gives the per-class analysis."""
 
 from .gaussian import (
     read_output,
@@ -52,7 +55,7 @@ from .decompose import (
 
 from .report import build_report, build_report_from_matrices, write_report
 
-__version__ = "0.6.1"
+__version__ = "0.6.2"
 __author__ = "Chinmay V. Mhatre, Barbaro Zulueta, John A. Keith"
 
 __all__ = [

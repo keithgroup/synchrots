@@ -420,3 +420,43 @@ def test_report_reverse_direction():
     # the same numbers from the files given in the reverse order
     back = _report_data(synchrots.build_report(files[::-1]))["summary"]
     assert abs(back["n_ts"] - r["n_ts"]) < 1e-12 and back["verdict"] == r["verdict"]
+
+
+def test_report_kinds_pauling_mayer_reaxff(tmp_path):
+    from synchrots import report
+    xyz = [VIN / "R.xyz", VIN / "TS.xyz", VIN / "P.xyz"]
+    # Pauling: straight from the geometries, detected from the .xyz ending
+    R, T, P, lab = synchrots.load_three(*xyz, kind="pauling")
+    ref = synchrots.analyse_matrices(R, T, P, lab)
+    for kind in ("auto", "pauling"):
+        d = _report_data(synchrots.build_report(xyz, kind=kind))
+        assert abs(d["summary"]["n_ts"] - ref["bonding"]["n_ts"]) < 1e-12
+        assert d["geom"] and not d["has_cls"] and d["energy"] is None and "Pauling" in d["source"]
+        assert [a["label"] for a in d["atoms"]] == lab
+    # Mayer: the block is read by the package's own reader
+    block = """ Atomic Valencies and Mayer Atomic Bond Orders:
+               1          2          3
+     1  C    3.900000   1.80%s00   0.950000
+     2  C    1.80%s00   3.900000   0.050000
+     3  H    0.950000   0.050000   0.990000
+ SCF Done:  E(RHF) =  -76.%s00000000     A.U. after    9 cycles
+"""
+    files = []
+    for k, (a, e) in enumerate((("00", "80"), ("40", "79"), ("90", "85"))):
+        f = tmp_path / f"m{k}.log"; f.write_text(block % (a, a, e)); files.append(f)
+    d = _report_data(synchrots.build_report(files, kind="mayer"))
+    Ms = [synchrots.mayer_from_gaussian(str(f))[0] for f in files]
+    assert abs(d["summary"]["n_ts"] - synchrots.analyse_matrices(*Ms)["bonding"]["n_ts"]) < 1e-12
+    assert "Mayer" in d["source"] and abs(d["energy"]["barrier"] - 0.01 * 627.5095) < 0.01
+    # ReaxFF: LAMMPS bonds files
+    files = []
+    for k, (b12, b13) in enumerate(((1.0, 0.0), (0.6, 0.5), (0.1, 0.9))):
+        f = tmp_path / f"b{k}.reaxff"
+        f.write_text("# Timestep 0\n# id type nb id_1...id_nb mol bo_1...bo_nb abo nlp q\n"
+                     f"1 1 2 2 3 0 {b12} {b13} 1.0 0.0 0.0\n2 1 1 1 0 {b12} 1.0 0.0 0.0\n3 2 1 1 0 {b13} 1.0 0.0 0.0\n")
+        files.append(f)
+    d = _report_data(synchrots.build_report(files, kind="reaxff"))
+    Ms = [synchrots.reaxff_from_lammps(f)[0] for f in files]
+    assert abs(d["summary"]["n_ts"] - synchrots.analyse_matrices(*Ms)["bonding"]["n_ts"]) < 1e-12
+    assert "ReaxFF" in d["source"] and not d["geom"] and len(d["atoms"]) == 3
+    assert set(report.KINDS) >= {"mayer", "pauling", "reaxff"}

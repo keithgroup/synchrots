@@ -1,6 +1,8 @@
 # SynchroTS
 
-**How far along is the transition state, and are its bonds in step?** SynchroTS answers both from bond orders alone. It reads minimal-basis (MBS) bond-order matrices for a reactant, a transition state and a product, from Gaussian output or from [MinPop](https://github.com/keithgroup/minpop) reports [1–3]. It reports the position of the transition state ($`n_{\mathrm{TS}}`$), the bonds that carry it, whether the bonding changes are synchronous or imbalanced, whether antibonding builds up, and how the $`\sigma`$, $`\pi`$, $`\delta`$ and $`\phi`$ systems each behave. No energies are used anywhere.
+**How far along is the transition state, and are its bonds in step?** SynchroTS answers both from bond orders alone. It takes the bond-order matrices of a reactant, a transition state and a product, and reports the position of the transition state ($`n_{\mathrm{TS}}`$), the bonds that carry it, whether the bonding changes are synchronous or imbalanced, and whether antibonding builds up. No energies are used anywhere.
+
+**Any bond order works.** The analysis needs only three matrices with the same atom order, so it runs on minimal-basis (MBS) populations from Gaussian or [MinPop](https://github.com/keithgroup/minpop) [1–3], Wiberg indices from natural atomic orbitals [10, 12] or intrinsic atomic orbitals [13], Mayer [11], Pauling [9] or ReaxFF [14] bond orders, or any matrix you save yourself (§7). MinPop is the useful choice when you want more than the totals: it splits every bond order into its $`\sigma`$, $`\pi`$, $`\delta`$ and $`\phi`$ parts, and SynchroTS then tells you how each of those systems behaves.
 
 ```bash
 synchrots-report R.out TS.out P.out -o report.html
@@ -39,7 +41,7 @@ A bond-order matrix B gives one number per atom pair: how much electron density 
 | Do all bonds progress together? | imbalance: per-bond spread, forming versus breaking progress (asynchronicity), leading and lagging bonds |
 | Is the transition state a single point along R → P? | the bond-order Hammond test: synchronous or imbalanced, with a lower bound on how far the postulate must be broken |
 | Does the answer depend on the bond-order definition? | the same analysis on Pauling, Wiberg, Mayer, ReaxFF or any saved matrix (`analyse_matrices`) |
-| Is the $`\sigma`$ or the $`\pi`$ system doing the work? | $`n_{\mathrm{TS},\sigma} + n_{\mathrm{TS},\pi} + n_{\mathrm{TS},\delta} + n_{\mathrm{TS},\phi} = n_{\mathrm{TS}}`$ from MinPop `-symmetry` reports, and each class analysed as a reaction of its own |
+| Is the $`\sigma`$ or the $`\pi`$ system doing the work? (needs a $`\sigma`$/$`\pi`$/$`\delta`$/$`\phi`$ decomposition, as MinPop gives) | $`n_{\mathrm{TS},\sigma} + n_{\mathrm{TS},\pi} + n_{\mathrm{TS},\delta} + n_{\mathrm{TS},\phi} = n_{\mathrm{TS}}`$ from MinPop `-symmetry` reports, and each class analysed as a reaction of its own |
 | Does antibonding build up at the TS? | the antibonding channel: excess antibonding relative to the straight R → P line, per bond, with a classification of each pair |
 
 Everything is computed from the three matrices. Energies are not read and not needed.
@@ -95,7 +97,19 @@ The files are MinPop reports or Gaussian outputs in path order: reactant first, 
 | (ii) | The same, plus refined energies (DLPNO-CCSD(T), a composite method, another functional) | add `--energies E.txt --energy-label "DLPNO-CCSD(T)"` |
 | (iii) | Either of these for a whole pathway | `synchrots-report p00.out ... p12.out --ts 6` (and `--energies` with one value per point, or three for R, TS, P) |
 
-The populations can come from MinPop reports, Gaussian minimal-basis (MBS) output, NBO output (Wiberg indices in the NAO basis, with natural charges) or saved matrices (`--kind matrix`, for IAO [13] or any other scheme; `--charges` adds the charges). `--kind` is detected when left out.
+The bond orders can come from any of these, chosen with `--kind` (detected when left out, except where noted):
+
+| `--kind` | Files | Also read from the files |
+|---|---|---|
+| `minpop` | MinPop reports | $`\sigma`$/$`\pi`$/$`\delta`$/$`\phi`$ matrices, charges, geometry, SCF energy |
+| `gaussian` | Gaussian output with MBS populations | charges, geometry, SCF energy |
+| `nao` | Gaussian output with NBO (Wiberg indices in the NAO basis) | natural charges, geometry, SCF energy |
+| `mayer` | Gaussian output with the Mayer bond-order block (give `--kind mayer`) | geometry, SCF energy |
+| `pauling` | `.xyz` geometries; bond orders from the distances | geometry |
+| `reaxff` | LAMMPS `fix reaxff/bonds` files (give `--kind reaxff`; add `--xyz` for the 3D view) | none |
+| `matrix` | saved matrices (`.npy`, `.csv`, `.json`, ...), for IAO [13] or any other scheme | none; `--charges` and `--xyz` add them |
+
+Only MinPop reports carry the symmetry decomposition, so the $`\sigma`$/$`\pi`$ switches and the multiple-bond lines by class appear for them alone. Everything else on the page works for every kind.
 
 **Energy layer.** In (i) the SCF energy printed in each file gives the barrier, the reaction energy and, through Marcus theory, the Leffler $`\alpha`$ (§6b). In (ii) the refined energies take their place. The page sets $`\alpha`$ beside $`n_{\mathrm{TS}}`$ and names the channel the energy follows. `--no-scf-energy` drops the layer. The bond-order analysis never uses the energies.
 
@@ -130,7 +144,7 @@ The energy quantities are printed in a table under the energy curve, one row per
 
 **Focus.** A checkbox keeps only the bonds that change most: those whose weight in $`n_{\mathrm{TS}}`$ (their share of the total bond-order change from reactant to product) is at least 1, 5, 10 or 25 %. The other bonds fade in the 3D view and leave the diagram and the bar chart.
 
-**Single, double and triple bonds.** The 3D view draws one line for a $`\sigma`$ bond order of 0.6 and one more line for every further 0.5 of $`\pi`$ bond order, so a double bond shows two lines and a triple bond three. A partial bond is a thin dashed line, as in a hand-drawn transition state. `--sigma-unit` and `--pi-unit` change the two values. This is a drawing convention; no number on the page depends on it. Without $`\sigma`$/$`\pi`$ matrices the total bond order sets the number of lines.
+**Single, double and triple bonds.** The 3D view draws one line for a $`\sigma`$ bond order of 0.6 and one more line for every further 0.5 of $`\pi`$ bond order, so a double bond shows two lines and a triple bond three. A partial bond is a thin dashed line, as in a hand-drawn transition state. `--sigma-unit` and `--pi-unit` change the two values. This is a drawing convention; no number on the page depends on it. Without $`\sigma`$/$`\pi`$ matrices the total bond order sets the number of lines: one line per 0.6 for Gaussian MBS populations, and one line per 1.0 for Wiberg, Mayer, Pauling, ReaxFF and saved matrices, whose scale puts a single bond near 1.
 
 **The transition state is yours to name.** `--ts` is the optimised saddle point. The report never picks it from the energies: on an interpolated path the highest-energy point is usually not the saddle point, and $`n_{\mathrm{TS}}`$ computed there is meaningless.
 
@@ -188,7 +202,7 @@ The tables add the per-bond detail: `bond_table` (`dP`, `dT`, `ratio` = progress
 
 ## 5. Concepts and definitions
 
-All matrices have zero diagonal. $`B_{\mathrm{R}}`$, $`B_{\mathrm{TS}}`$ and $`B_{\mathrm{P}}`$ are bond-order matrices (MBS condensed off-diagonal elements $`\times 2`$ by default). The change at the transition state is $`dT = B_{\mathrm{TS}} - B_{\mathrm{R}}`$ and the change at the product is $`dP = B_{\mathrm{P}} - B_{\mathrm{R}}`$. Sums run over atom pairs $`ij`$.
+All matrices have zero diagonal. $`B_{\mathrm{R}}`$, $`B_{\mathrm{TS}}`$ and $`B_{\mathrm{P}}`$ are bond-order matrices of any definition (for MBS populations, the condensed off-diagonal elements $`\times 2`$). The change at the transition state is $`dT = B_{\mathrm{TS}} - B_{\mathrm{R}}`$ and the change at the product is $`dP = B_{\mathrm{P}} - B_{\mathrm{R}}`$. Sums run over atom pairs $`ij`$.
 
 **Progress, $`n_{\mathrm{TS}}`$.**
 
@@ -325,7 +339,7 @@ Two cautions. The relation assumes the Marcus parabolic model; for reactions wit
 
 The three files of a reaction must have the same atoms in the same order. SynchroTS refuses to mix a Gaussian log with MinPop reports in one reaction.
 
-**Other bond orders.** The analysis works on any three $`(N, N)`$ matrices, so other bond orders can be analysed the same way; they lack the $`\sigma`$/$`\pi`$/$`\delta`$/$`\phi`$ resolution, which exists only for MinPop.
+**Other bond orders.** The analysis works on any three $`(N, N)`$ matrices, so every bond order below goes through the same code and gets $`n_{\mathrm{TS}}`$, the per-bond contributions, the imbalance and the Hammond test. What they do not carry is the $`\sigma`$/$`\pi`$/$`\delta`$/$`\phi`$ decomposition, which MinPop provides; you can also pass your own class matrices to `analyse_matrices(..., cls=...)`.
 
 | Bond order | Reader | Input |
 |---|---|---|
@@ -445,14 +459,14 @@ examples/
   data/                       sn2_{R,TS,P}.log (synthetic), minpop/, vinylidene/ (with nts_analysis.txt),
                               energetics/ (example_energetics_eV.csv, illustrative numbers)
 tests/
-  test_synchrots.py               36 tests: parsing, identities, synthetic cases, vinylidene verdicts
+  test_synchrots.py               37 tests: parsing, identities, synthetic cases, vinylidene verdicts
 ```
 
 ```bash
 python -m pytest tests/ -q
 ```
 
-**Adding a reader for another program.** Return a full symmetric `(N, N)` matrix of MBS condensed populations (diagonal values are ignored), labels, and optionally a `{class: matrix}` dict for the symmetry split. Feed the matrices to `bonding`, `antibonding`, `imbalance`, `bonding_by_class`, `analyse_by_class`; or add a branch in `analyse_reaction` beside the MinPop one, keyed on a detection function, so the file type is recognised automatically.
+**Adding a reader for another program.** Return a full symmetric `(N, N)` bond-order matrix (diagonal values are ignored), labels, and optionally a `{class: matrix}` dict for the symmetry split. Feed the matrices to `bonding`, `antibonding`, `imbalance`, `bonding_by_class`, `analyse_by_class`; or add a branch in `analyse_reaction` beside the MinPop one, keyed on a detection function, so the file type is recognised automatically.
 
 **Invariants the tests enforce.** Contributions sum to $`n_{\mathrm{TS}}`$; weights sum to 1; forming + breaking $`= n_{\mathrm{TS}}`$; the $`\sigma`$, $`\pi`$, $`\delta`$ and $`\phi`$ contributions sum to the total contributions and the $`n_{\mathrm{TS},c}`$ to $`n_{\mathrm{TS}}`$; a TS on the straight R → P line gives $`a_{\mathrm{excess}} = 0`$, zero spread and a synchronous verdict; a class's own $`n_{\mathrm{TS}}`$ equals its `own_progress`; mixed file sources are rejected.
 
@@ -469,7 +483,7 @@ The code is open source under the MIT license: use it, change it and build on it
   author  = {Mhatre, Chinmay V. and Zulueta, Barbaro and Keith, John A.},
   title   = {{SynchroTS}: Transition-State Progress and Synchronicity from Bond Orders},
   year    = {2026},
-  version = {0.6.1},
+  version = {0.6.2},
   url     = {https://github.com/keithgroup/synchrots}
 }
 ```
