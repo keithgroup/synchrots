@@ -460,3 +460,75 @@ def test_report_kinds_pauling_mayer_reaxff(tmp_path):
     assert abs(d["summary"]["n_ts"] - synchrots.analyse_matrices(*Ms)["bonding"]["n_ts"]) < 1e-12
     assert "ReaxFF" in d["source"] and not d["geom"] and len(d["atoms"]) == 3
     assert set(report.KINDS) >= {"mayer", "pauling", "reaxff"}
+
+
+def test_report_numbering_check_tracking_and_cuts(tmp_path):
+    """A renumbered pair of atoms is reported; tracked bonds and animation cuts reach the page."""
+    reps = [synchrots.load_minpop(VIN / f"pbe_{x}.out") for x in ("R", "TS", "P")]
+    lab = reps[0]["labels"]
+    xyz = [np.loadtxt(VIN / f"{x}.xyz", skiprows=2, usecols=(1, 2, 3)) for x in ("R", "TS", "P")]
+    pts = [{"bo": r["bo"], "classes": r["classes"], "xyz": x} for r, x in zip(reps, xyz)]
+    d = _report_data(synchrots.build_report_from_matrices(lab, pts, track=["C1-C2", (1, 4)], names=["a", "b", "c"]))
+    assert d["warnings"] == [] and d["track"] == [[0, 1], [0, 3]] and [f["tag"] for f in d["frames"]] == ["a", "b", "c"]
+    assert [f["cut"] for f in d["frames"]] == [False, False, False]
+    # the product file numbers the two hydrogens the other way round
+    q = [0, 1, 3, 2]
+    bad = [dict(p) for p in pts]
+    bad[2] = {"bo": np.asarray(pts[2]["bo"])[np.ix_(q, q)], "xyz": xyz[2][q],
+              "classes": {c: np.asarray(m)[np.ix_(q, q)] for c, m in pts[2]["classes"].items()}}
+    w = _report_data(synchrots.build_report_from_matrices(lab, bad))["warnings"]
+    # acetylene is symmetric, so exchanging the carbons describes the same renumbering
+    assert any(x.startswith("Atom numbering") and ("H3 and H4" in x or "C1 and C2" in x) and "TS and P" in x for x in w), w
+    # a far-away structure is a discontinuity, and the view cuts there
+    far = [dict(p) for p in pts]
+    far[0] = dict(pts[0], xyz=xyz[0] + np.array([[0, 0, 0], [0, 0, 0], [6.0, 0, 0], [0, 0, 0]]))
+    d = _report_data(synchrots.build_report_from_matrices(lab, far))
+    assert any(x.startswith("Discontinuity") for x in d["warnings"]) and d["frames"][0]["cut"]
+    with pytest.raises(ValueError):
+        synchrots.build_report_from_matrices(lab, pts, track=["C1-X9"])
+    # files whose elements are in a different order are refused
+    f = tmp_path / "P_swapped.xyz"
+    L = (VIN / "P.xyz").read_text().splitlines(); L[2], L[4] = L[4], L[2]; f.write_text("\n".join(L) + "\n")
+    with pytest.raises(ValueError, match="same order"):
+        synchrots.build_report([VIN / "R.xyz", VIN / "TS.xyz", f])
+
+
+def test_export_formats(tmp_path):
+    """The report exports to PDF, Markdown, XYZ, CSV and JSON with the same numbers."""
+    files = [VIN / "pbe_R.out", VIN / "pbe_TS.out", VIN / "pbe_P.out"]
+    out = synchrots.write_report(files, out=tmp_path / "vin.html", export="xyz,csv,json")
+    d = synchrots.report_data(out)
+    assert json_load(tmp_path / "vin.json")["summary"]["n_ts"] == d["summary"]["n_ts"]
+    xyz = (tmp_path / "vin_path.xyz").read_text().splitlines()
+    assert xyz[0] == "4" and "role=R" in xyz[1] and len(xyz) == 3 * 6 and "role=TS" in xyz[7]
+    rows = (tmp_path / "vin_path.csv").read_text().splitlines()
+    assert rows[0].startswith("point,name,role,n,") and abs(float(rows[2].split(",")[3]) - d["summary"]["n_ts"]) < 1e-5
+    bo = (tmp_path / "vin_bond_orders.csv").read_text().splitlines()
+    w = sum(float(r.split(",")[3]) for r in bo[1:])
+    assert abs(w - 1.0) < 1e-3                       # the weights of all pairs add up to one
+    assert (tmp_path / "vin_charges.csv").exists()
+    with pytest.raises(ValueError, match="unknown format"):
+        synchrots.export_report(d, tmp_path / "x", formats="docx")
+    # the page carries its own print layout
+    page = (tmp_path / "vin.html").read_text(encoding="utf-8")
+    assert 'id="pbtn"' in page and "@media print" in page and "function printPrep" in page
+    assert "function gifBuild" in page and "async function figSave" in page and 'value="300"' in page      # per-figure PNG/PDF/SVG
+    from synchrots.export import find_browser
+    if find_browser():                               # the pdf is the page itself, printed by a headless browser
+        made = synchrots.export_report(out, tmp_path / "vin", formats="pdf", pdf_options="landscape")
+        assert (tmp_path / "vin.pdf").read_bytes()[:5] == b"%PDF-" and len(made) == 1
+    pytest.importorskip("matplotlib")
+    synchrots.export_report(out, tmp_path / "vin", formats="md", html_name="vin.html")
+    md = (tmp_path / "vin.md").read_text(encoding="utf-8")
+    assert f"{d['summary']['n_ts']:.2f}" in md and "vin_files/bond_orders.png" in md
+    assert (tmp_path / "vin_files" / "structures.png").stat().st_size > 5000
+
+
+def json_load(p):
+    import json
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def test_every_element_has_a_symbol():
+    from synchrots.gaussian import SYMBOL
+    assert SYMBOL[3] == "Li" and SYMBOL[46] == "Pd" and SYMBOL[78] == "Pt" and len(SYMBOL) == 103

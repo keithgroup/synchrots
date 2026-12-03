@@ -54,8 +54,9 @@ from .decompose import (
 )
 
 from .report import build_report, build_report_from_matrices, write_report
+from .export import export_report, report_data
 
-__version__ = "0.6.2"
+__version__ = "0.13.1"
 __author__ = "Chinmay V. Mhatre, Barbaro Zulueta, John A. Keith"
 
 __all__ = [
@@ -70,5 +71,5 @@ __all__ = [
     "imbalance", "hammond_bond_order", "imbalance_report",
     "intrinsic_barrier", "leffler_alpha", "compare_with_alpha", "alpha_table", "leffler_from_csv", "alpha_pivot",
     "analyse_by_class", "class_summary", "analyse_matrices", "analyse_files",
-    "build_report", "build_report_from_matrices", "write_report",
+    "build_report", "build_report_from_matrices", "write_report", "export_report", "report_data",
 ]

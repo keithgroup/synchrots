@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "synchrots"
-version = "0.6.2"
+version = "0.13.1"
 description = "Transition-state progress (n_TS) and synchronicity from bond orders, with an interactive reaction report"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -14,6 +14,7 @@ dependencies = ["numpy>=1.20", "pandas>=1.3"]
 
 [project.optional-dependencies]
 test = ["pytest>=7.0"]
+export = ["matplotlib>=3.5"]
 
 [tool.setuptools]
 packages = ["synchrots"]
@@ -24,3 +25,4 @@ testpaths = ["tests"]
 [project.scripts]
 synchrots-leffler = "synchrots.leffler:main"
 synchrots-report = "synchrots.report:main"
+synchrots-export = "synchrots.export:main"

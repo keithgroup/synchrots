@@ -18,6 +18,7 @@ writes one self-contained, interactive HTML page: the pathway in 3D, the bond or
 2. [Install](#2-install)
 3. [Quick start](#3-quick-start)
 3b. [The interactive report](#3b-the-interactive-report)
+3c. [Other formats: PDF, Markdown, XYZ, CSV, JSON](#3c-other-formats-pdf-markdown-xyz-csv-json)
 4. [Reading the output](#4-reading-the-output) (for everyone)
 5. [Concepts and definitions](#5-concepts-and-definitions) (for specialists)
 6. [When is Hammond's postulate flagged?](#6-when-is-hammonds-postulate-flagged)
@@ -142,7 +143,14 @@ The energy quantities are printed in a table under the energy curve, one row per
 
 **Both directions.** A table under the header gives $`n_{\mathrm{TS}}`$, $`n_{\mathrm{form}}`$, $`n_{\mathrm{break}}`$, $`n_{\sigma}`$, $`n_{\pi}`$ and $`\alpha`$ for the forward and the reverse reaction. The reverse values follow from the same transition state: $`n_{\mathrm{TS}}^{\mathrm{rev}} = 1 - n_{\mathrm{TS}}^{\mathrm{fwd}}`$, and the forming and breaking sets swap.
 
-**Focus.** A checkbox keeps only the bonds that change most: those whose weight in $`n_{\mathrm{TS}}`$ (their share of the total bond-order change from reactant to product) is at least 1, 5, 10 or 25 %. The other bonds fade in the 3D view and leave the diagram and the bar chart.
+**Bonds to track.** For anything larger than a few atoms, a page that draws every atom pair is unreadable. A panel under the header lists the bonds that carry the reaction as tick boxes, with their weight in $`n_{\mathrm{TS}}`$. Tick or untick them, add any other atom pair from two menus (a spectator bond, or a contact that forms and vanishes along the way), or pick a weight threshold of 1, 5, 10 or 25 %. The 3D view, the bond-order diagram, the bar chart and the charge diagram follow the selection, and "fade everything else" dims or hides the rest. Hovering a bond highlights it. `--track C1-H4,C2-H4` sets the selection the page opens with. Above 12 atoms the page opens with the rest faded and labels only on the tracked atoms.
+
+**Checks on the path.** The report compares neighbouring path points and puts what it finds in a box at the top of the page (the command prints it too):
+
+- *Atom numbering.* If exchanging two atoms of the same element in one point makes its bond orders agree much better with the previous point, the two files probably number those atoms differently. Then the bond orders are compared between the wrong pairs and the numbers are wrong, so fix the numbering and rerun. Files whose elements are in a different order are refused outright.
+- *Discontinuity.* Atoms that move more than 3 Å in one step mean the two structures are not neighbouring points of one path: another conformer or orientation, or a fragment arriving. The analysis is unaffected, but the 3D view cuts there.
+
+**Motion in the 3D view.** Between computed points the view glides in a straight line. Where that would push atoms through each other, or where the points are far apart, it cuts from one structure to the next. Untick "glide between points" to step through the computed structures only. The bar at the bottom of the page sets the playback speed (0.1× to 4×), and the ‹ and › buttons step one computed point at a time. The view has zoom buttons (and the mouse wheel) and a label menu.
 
 **Single, double and triple bonds.** The 3D view draws one line for a $`\sigma`$ bond order of 0.6 and one more line for every further 0.5 of $`\pi`$ bond order, so a double bond shows two lines and a triple bond three. A partial bond is a thin dashed line, as in a hand-drawn transition state. `--sigma-unit` and `--pi-unit` change the two values. This is a drawing convention; no number on the page depends on it. Without $`\sigma`$/$`\pi`$ matrices the total bond order sets the number of lines: one line per 0.6 for Gaussian MBS populations, and one line per 1.0 for Wiberg, Mayer, Pauling, ReaxFF and saved matrices, whose scale puts a single bond near 1.
 
@@ -153,6 +161,34 @@ The energy quantities are printed in a table under the energy curve, one row per
 The header gives $`n_{\mathrm{TS}}`$, the channel progresses and a plain-language verdict, and a bar chart shows the share of $`n_{\mathrm{TS}}`$ from each bond. Every number is the output of `analyse_matrices` on the same files. For the path points, the page applies the $`n_{\mathrm{TS}}`$ formulas to each point in place of the transition state. With three files only, the motion between R, TS and P is a straight-line interpolation of geometries and bond orders, and the page says so. The map uses no energies, so it carries no energy contours.
 
 ---
+
+## 3c. Other formats: PDF, Markdown, XYZ, CSV, JSON
+
+GitHub and most code hosts show the source of an HTML file, not the page. `--export` writes the same analysis in formats that render or load elsewhere, next to the HTML file:
+
+```bash
+synchrots-report R.out TS.out P.out --ts 1 -o reaction.html --export pdf,md
+synchrots-report R.out TS.out P.out --ts 1 -o reaction.html --export all
+synchrots-export reaction.html --formats pdf,md,xyz
+```
+
+| format | files | what it is for |
+|---|---|---|
+| `pdf` | `reaction.pdf` | The report page itself, printed by a headless Chrome, Chromium, Edge or Brave with the default print layout. GitHub shows it in the browser. |
+| `md` | `reaction.md`, `reaction_files/*.png` | A Markdown page with the same content. GitHub renders it, mathematics included. |
+| `xyz` | `reaction_path.xyz` | The path as one multi-structure XYZ file. The comment lines carry the point name, $`n`$ and $`\Delta E`$. Opens as an animation in Avogadro, VMD, Jmol, PyMOL, ChimeraX and ASE. |
+| `csv` | `reaction_path.csv`, `reaction_bond_orders.csv`, `reaction_charges.csv` | Progress and energy at each point, the bond order of every atom pair at each point with its weight and share, and the charges. For pandas, Excel or a plotting program. |
+| `json` | `reaction.json` | Everything the report holds. For scripts. |
+
+**A PDF you set up yourself.** Every report page has a "Print / save as PDF" button. The PDF shows the page as you left it: the bonds you track, the rotation, zoom and labels of the 3D view, and the diagram modes. "Print layout" next to the button chooses the sections to include, the structure pictures (reactant, transition state and product; every path point; or the point on screen), portrait or landscape, one or two columns, and a note under the title. Click the title to edit it. Controls and the playback bar do not print, and the diagrams stay vector graphics. In the browser's print dialog choose "Save as PDF".
+
+**Colours and the element key.** "Colours" beside the print button sets the colour of each element in the 3D view and the colour of forming bonds, breaking bonds, other bonds, antibonding contacts, and atoms that gain or lose electrons in the diagrams. It has ready-made sets (SynchroTS, Jmol and light-grey carbon for atoms; SynchroTS, colour-blind safe Okabe-Ito, and red and blue for lines) and a reset button. The browser remembers the choice for other reports. The 3D view shows a key of element symbols and their sphere colours in its top-left corner; "element key" above the view turns it off. "background" next to it sets the background of the 3D picture: white (the default), light grey, grey, dark grey or black. Labels, outlines and bond-order numbers switch to light colours on a dark background, so the picture stays readable. Colours and the key carry over to printed pages and saved figures.
+
+**One figure at a time.** Under the 3D view and under every diagram, "save this figure" writes that picture as it looks on screen: PNG or PDF at a resolution you type (300 dpi by default, 72 to 1200), or SVG for the diagrams. The file keeps the size the figure has on screen, so a wider browser window gives a wider figure. The PNG carries its resolution, so Word, PowerPoint and LaTeX place it at that size. The PDF holds the picture at the chosen resolution; choose SVG when you need lines and text as vectors. The same menu offers "GIF (animation)" for the 3D view and for every diagram that has a moving marker (bond orders, progress map, charges, energy). The animation runs along the path with the direction and speed set on the playback bar, loops, and is at most 1000 pixels wide. Everything runs in the browser, with no internet connection.
+
+The Markdown figures show the tracked bonds (`--track`, or the same default as the page). For more than 12 atoms the structure pictures show the atoms within 4 Å of the tracked bonds. `md` needs matplotlib: `pip install "synchrots[export]"`. `pdf` needs a Chrome-family browser on the machine; set `SYNCHROTS_BROWSER` to its path if it is not found. `--pdf-options landscape,two,all,table` (with `synchrots-export`) chooses landscape pages, two columns, a picture of every path point, and the bond table. From Python: `synchrots.export_report(html, "reaction", formats="all")`.
+
+The folder `examples/reports/` holds each example in HTML, PDF and Markdown, for instance [vinylidene_pbe.md](examples/reports/vinylidene_pbe.md). To see a report page itself online, turn on GitHub Pages for the repository and open the HTML file there.
 
 ## 4. Reading the output
 
@@ -459,7 +495,7 @@ examples/
   data/                       sn2_{R,TS,P}.log (synthetic), minpop/, vinylidene/ (with nts_analysis.txt),
                               energetics/ (example_energetics_eV.csv, illustrative numbers)
 tests/
-  test_synchrots.py               37 tests: parsing, identities, synthetic cases, vinylidene verdicts
+  test_synchrots.py               40 tests: parsing, identities, synthetic cases, vinylidene verdicts
 ```
 
 ```bash
@@ -483,7 +519,7 @@ The code is open source under the MIT license: use it, change it and build on it
   author  = {Mhatre, Chinmay V. and Zulueta, Barbaro and Keith, John A.},
   title   = {{SynchroTS}: Transition-State Progress and Synchronicity from Bond Orders},
   year    = {2026},
-  version = {0.6.2},
+  version = {0.13.1},
   url     = {https://github.com/keithgroup/synchrots}
 }
 ```
