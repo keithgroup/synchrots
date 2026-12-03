@@ -275,19 +275,19 @@ Everything above uses bond orders only. When reaction energies and barriers are 
 Marcus [6] relates the barrier to the reaction energy through an intrinsic barrier $`\Delta E^{\ddagger}_{0}`$ (the barrier the reaction would have if it were thermoneutral):
 
 ```math
-\Delta E^{\ddagger} = \Delta E^{\ddagger}_{0} + \frac{\Delta E}{2} + \frac{\Delta E^{2}}{16 \Delta E^{\ddagger}_{0}} \tag{1}
+\Delta E^{\ddagger} = \Delta E^{\ddagger}_{0} + \frac{\Delta E}{2} + \frac{\Delta E^{2}}{16 \Delta E^{\ddagger}_{0}} \qquad (1)
 ```
 
 With $`\Delta E = E_{\mathrm{P}} - E_{\mathrm{R}}`$ and $`\Delta E^{\ddagger} = E_{\mathrm{TS}} - E_{\mathrm{R}}`$ known, (1) is a quadratic in $`\Delta E^{\ddagger}_{0}`$:
 
 ```math
-\Delta E^{\ddagger}_{0} = \frac{1}{2}\left[\left(\Delta E^{\ddagger} - \frac{\Delta E}{2}\right) \pm \sqrt{\left(\Delta E^{\ddagger} - \frac{\Delta E}{2}\right)^{2} - \frac{\Delta E^{2}}{4}}\right] \tag{2}
+\Delta E^{\ddagger}_{0} = \frac{1}{2}\left[\left(\Delta E^{\ddagger} - \frac{\Delta E}{2}\right) \pm \sqrt{\left(\Delta E^{\ddagger} - \frac{\Delta E}{2}\right)^{2} - \frac{\Delta E^{2}}{4}}\right] \qquad (2)
 ```
 
 The physical root is the one in the normal region, $`|\Delta E| \leq 4 \Delta E^{\ddagger}_{0}`$. The Leffler coefficient is the slope of the barrier with respect to the reaction energy at fixed intrinsic barrier, which is also the position of the crossing of the two Marcus parabolas:
 
 ```math
-\alpha = \frac{\partial \Delta E^{\ddagger}}{\partial \Delta E} = \frac{1}{2} + \frac{\Delta E}{8 \Delta E^{\ddagger}_{0}} \tag{3}
+\alpha = \frac{\partial \Delta E^{\ddagger}}{\partial \Delta E} = \frac{1}{2} + \frac{\Delta E}{8 \Delta E^{\ddagger}_{0}} \qquad (3)
 ```
 
 $`\alpha = 0.5`$ for a thermoneutral reaction, $`\alpha < 0.5`$ for exothermic (early transition state), $`\alpha > 0.5`$ for endothermic (late). This is Hammond's postulate as a number. Outside the normal region (the Marcus inverted region) $`\alpha`$ leaves $`[0, 1]`$ and the single-reaction estimate should not be used.
