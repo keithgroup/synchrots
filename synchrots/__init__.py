@@ -56,7 +56,7 @@ from .decompose import (
 from .report import build_report, build_report_from_matrices, write_report
 from .export import export_report, report_data
 
-__version__ = "0.13.1"
+__version__ = "0.13.2"
 __author__ = "Chinmay V. Mhatre, Barbaro Zulueta, John A. Keith"
 
 __all__ = [

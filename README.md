@@ -519,7 +519,7 @@ The code is open source under the MIT license: use it, change it and build on it
   author  = {Mhatre, Chinmay V. and Zulueta, Barbaro and Keith, John A.},
   title   = {{SynchroTS}: Transition-State Progress and Synchronicity from Bond Orders},
   year    = {2026},
-  version = {0.13.1},
+  version = {0.13.2},
   url     = {https://github.com/keithgroup/synchrots}
 }
 ```

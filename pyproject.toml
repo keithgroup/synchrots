@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "synchrots"
-version = "0.13.1"
+version = "0.13.2"
 description = "Transition-state progress (n_TS) and synchronicity from bond orders, with an interactive reaction report"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -21,6 +21,10 @@ packages = ["synchrots"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+filterwarnings = [
+    "ignore::DeprecationWarning:matplotlib.*",
+    "ignore::DeprecationWarning:pyparsing.*",
+]
 
 [project.scripts]
 synchrots-leffler = "synchrots.leffler:main"
