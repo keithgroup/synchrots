@@ -31,6 +31,7 @@ import numpy as np
 from .decompose import analyze_matrices, bonding, imbalance, imbalance_report
 from .gaussian import load_bond_orders, parse_geometry, read_output
 from .minpop import is_minpop_output, load_minpop
+from .lobster import is_lobster_dir, read_lobster_dir, noise_floor, noise_floor_line, unwrap_path
 
 __all__ = ["build_report", "build_report_from_matrices", "write_report", "main"]
 
@@ -97,16 +98,23 @@ def _natural_charges(text):
     return np.array(q) if q else None
 
 
-KINDS = ("auto", "minpop", "gaussian", "nao", "mayer", "pauling", "reaxff", "matrix")
+KINDS = ("auto", "minpop", "gaussian", "nao", "mayer", "pauling", "reaxff", "matrix", "lobster")
 
 
-def _load_point(path, factor, kind="auto"):
+def _load_point(path, factor, kind="auto", lobster=None):
     """One path point: bond orders and, where the file has them, the sigma/pi
-    matrices, geometry, SCF energy and atomic charges."""
+    matrices, geometry, SCF energy and atomic charges. `lobster` holds the
+    reader options (index, select, scale, ...) for LOBSTER directories."""
     from .sources import (_H_WIBERG, load_matrix, mayer_from_gaussian, pauling_from_xyz,
                           reaxff_from_lammps, wiberg_from_gaussian)
     ext = Path(path).suffix.lower()
     blank = {"classes": None, "symbols": None, "xyz": None, "energy": None, "charges": None}
+    if kind == "lobster" or (kind == "auto" and is_lobster_dir(path)):
+        r = read_lobster_dir(path, **(lobster or {}))
+        return dict(blank, bo=np.asarray(r["bo"], float), labels=list(r["labels"]), classes=r["classes"],
+                    symbols=list(r["symbols"]), xyz=np.asarray(r["xyz"], float), energy=r["energy"],
+                    charges=r["charges"], cell=np.asarray(r["cell"], float), lobster=r,
+                    kind=f"LOBSTER {r['index_name']} (periodic DFT, VASP)")
     if kind == "pauling" or (kind == "auto" and ext == ".xyz"):
         M, labels = pauling_from_xyz(path)           # bond orders from the geometry itself
         sym, xyz = _read_xyz(path)
@@ -293,7 +301,7 @@ def _mat(M):
 # ---------------------------------------------------------------------------
 def build_report(outputs, xyz=None, ts=None, title=None, factor=2.0, min_weight=1e-2,
                  kind="auto", energies=None, energy_label=None, scf_energy=True, charges=None,
-                 sigma_unit=None, pi_unit=0.5, track=None, names=None):
+                 sigma_unit=None, pi_unit=0.5, track=None, names=None, lobster=None, min_dp=0.0):
     """
     Build the report from path-ordered files. Returns the HTML text.
 
@@ -311,7 +319,14 @@ def build_report(outputs, xyz=None, ts=None, title=None, factor=2.0, min_weight=
                  in the NAO basis, natural charges), 'mayer' (Gaussian output
                  with the Mayer bond-order block), 'pauling' (.xyz geometries),
                  'reaxff' (LAMMPS fix reaxff/bonds files) or 'matrix' (saved
-                 bond-order matrices, for IAO or any other scheme)
+                 bond-order matrices, for IAO or any other scheme) or 'lobster'
+                 (LOBSTER directories of a periodic VASP path; detected)
+    lobster    : options for synchrots.lobster.read_lobster_dir: index
+                 ('icobi' | 'icoop' | 'icohp'), select, scale, sum_translations,
+                 min_abs
+    min_dp     : noise floor: pairs whose |B_P - B_R| is below it are held at
+                 the reactant value and drop out of n_TS (for slabs, where
+                 hundreds of lattice pairs each change by a few hundredths)
     xyz        : optional .xyz files, one per output; by default the geometry
                  printed in each output is used
     ts         : index of the optimized transition state in `outputs`
@@ -336,7 +351,7 @@ def build_report(outputs, xyz=None, ts=None, title=None, factor=2.0, min_weight=
     outputs = [str(p) for p in outputs]
     if len(outputs) < 3:
         raise ValueError("need at least three files: reactant, transition state, product")
-    pts = [_load_point(p, factor, kind) for p in outputs]
+    pts = [_load_point(p, factor, kind, lobster) for p in outputs]
     syms0 = pts[0]["symbols"]
     for p, path in zip(pts[1:], outputs[1:]):
         if syms0 and p["symbols"] and list(p["symbols"]) != list(syms0):
@@ -362,17 +377,45 @@ def build_report(outputs, xyz=None, ts=None, title=None, factor=2.0, min_weight=
     labels = pts[0]["labels"]
     if pts[0]["symbols"] and all(l.isdigit() for l in labels) and len(pts[0]["symbols"]) == len(labels):
         labels = [f"{s}{i + 1}" for i, s in enumerate(pts[0]["symbols"])]
+    cell, note, scf_label, extra = None, None, "SCF", []
+    if pts[0].get("lobster") is not None:                 # periodic path
+        r0 = pts[0]["lobster"]
+        cell, scf_label = pts[0]["cell"], "DFT (OUTCAR)"
+        if all(p["xyz"] is not None for p in pts):
+            xs = unwrap_path([p["xyz"] for p in pts], cell)
+            for p, x in zip(pts, xs):
+                p["xyz"] = x
+        seen = set()
+        for p in pts:
+            for w in p["lobster"]["warnings"]:
+                if w not in seen:
+                    seen.add(w); extra.append(w)
+        if r0["unscaled_pairs"]:
+            extra.append("Scale: no factor for " + ", ".join("-".join(a) for a in r0["unscaled_pairs"]) +
+                         "; these pairs keep factor 1.")
+        if r0["spilling"]:
+            sp = [p["lobster"]["spilling"] for p in pts if p["lobster"]["spilling"]]
+            hi = max(max(v) for v in sp)
+            if hi > 2.0:
+                extra.append(f"Charge spilling reaches {hi:.2f} % in one image; LOBSTER bond orders degrade "
+                             f"above about 2 %.")
+        img = "summed over periodic images" if r0["sum_translations"] else "shortest periodic image only"
+        note = (f"Periodic slab from LOBSTER {r0['index_name']}, {img}. The dashed box is the cell footprint over "
+                f"the height of the atoms; a bond across the cell boundary is drawn to the nearest periodic image "
+                f"of its partner. The lattice pairs are in the analysis as the 'lattice' class.")
     return build_report_from_matrices(labels, pts, ts=ts, symbols=pts[0]["symbols"], title=title,
                                       min_weight=min_weight, source=pts[0]["kind"],
-                                      files=[Path(p).name for p in outputs],
-                                      refined=energies, refined_label=energy_label,
-                                      sigma_unit=sigma_unit, pi_unit=pi_unit, track=track, names=names)
+                                      files=[Path(p).name for p in outputs], note=note,
+                                      refined=energies, refined_label=energy_label, scf_label=scf_label,
+                                      sigma_unit=sigma_unit, pi_unit=pi_unit, track=track, names=names,
+                                      cell=cell, min_dp=min_dp, extra_warnings=extra)
 
 
 def build_report_from_matrices(labels, points, ts=None, symbols=None, title=None, min_weight=1e-2,
                                source="bond-order matrices", files=None, note=None,
                                refined=None, refined_label=None, scf_label="SCF",
-                               sigma_unit=0.6, pi_unit=0.5, track=None, names=None):
+                               sigma_unit=0.6, pi_unit=0.5, track=None, names=None,
+                               cell=None, min_dp=0.0, extra_warnings=None):
     """
     Build the report from matrices already in memory (for other programs and
     plug-ins). Returns the HTML text.
@@ -397,6 +440,11 @@ def build_report_from_matrices(labels, points, ts=None, symbols=None, title=None
              thinner, dashed lines. Without sigma/pi matrices the total bond
              order is divided by sigma_unit. This is a drawing convention; no
              number on the page depends on it.
+    cell   : (3, 3) lattice vectors (rows) of a periodic system; the 3D view
+             draws the cell footprint and bonds to the nearest periodic image
+    min_dp : noise floor, see synchrots.lobster.noise_floor; pairs with
+             |B_P - B_R| below it are held at the reactant value in every point
+    extra_warnings : sentences for the checks box at the top of the page
     """
     pts = [dict(p) for p in points]
     n = len(pts)
@@ -415,7 +463,23 @@ def build_report_from_matrices(labels, points, ts=None, symbols=None, title=None
             p.setdefault(key, None)
         if p["classes"] is not None:
             p["classes"] = {c: np.asarray(m, float) for c, m in p["classes"].items()}
+    has_cls = all(p["classes"] is not None for p in pts)
+    noise = None
+    if min_dp and float(min_dp) > 0:
+        mats, cls_list, noise = noise_floor([p["bo"] for p in pts], float(min_dp),
+                                            [p["classes"] for p in pts] if has_cls else None)
+        for p, m in zip(pts, mats):
+            p["bo"] = m
+        if cls_list:
+            for p, c in zip(pts, cls_list):
+                p["classes"] = c
     geom = all(p["xyz"] is not None and len(p["xyz"]) == N for p in pts)
+    cell_info = None
+    if geom and cell is not None:
+        cell = np.asarray(cell, float)
+        fz = (np.asarray(pts[0]["xyz"], float) @ np.linalg.inv(cell))[:, 2]
+        cell_info = {"cell": cell.tolist(), "cell_inv": np.linalg.inv(cell).tolist(),
+                     "cell_frac": [float(fz.min()) - 0.03, float(fz.max()) + 0.03]}
     if geom:
         pts[0]["xyz"] = np.asarray(pts[0]["xyz"], float)
         for i in range(1, n):
@@ -423,6 +487,8 @@ def build_report_from_matrices(labels, points, ts=None, symbols=None, title=None
         c = np.mean([p["xyz"].mean(0) for p in pts], axis=0)
         for p in pts:
             p["xyz"] = p["xyz"] - c
+        if cell_info:
+            cell_info["cell_origin"] = (-c).tolist()
     symbols = list(symbols) if symbols else [re.sub(r"\d", "", l) for l in labels]
     pnames = list(names) if names else ["R" if k == 0 else "TS" if k == ts else "P" if k == n - 1 else str(k)
                                         for k in range(n)]
@@ -430,6 +496,9 @@ def build_report_from_matrices(labels, points, ts=None, symbols=None, title=None
         raise ValueError("give one name per path point")
     warnings = _order_warnings(pnames, symbols, [p["bo"] for p in pts],
                                [p["xyz"] for p in pts] if geom else None)
+    warnings += list(extra_warnings or [])
+    if noise is not None and noise["min_dp"] > 0:
+        warnings.append(noise_floor_line(noise))
     cuts = _segment_cuts([p["xyz"] for p in pts], symbols) + [False] if geom else [False] * n
     tracked = []
     for item in (track or []):
@@ -442,7 +511,7 @@ def build_report_from_matrices(labels, points, ts=None, symbols=None, title=None
             i, j = int(item[0]) - 1, int(item[1]) - 1
         tracked.append(sorted((i, j)))
 
-    has_cls = all(p["classes"] is not None for p in pts)
+    has_sp = has_cls and all("sigma" in p["classes"] for p in pts)   # the sigma/pi views need these two
     R, T, P = pts[0], pts[ts], pts[-1]
     cls = (R["classes"], T["classes"], P["classes"]) if has_cls else None
     res = analyze_matrices(R["bo"], T["bo"], P["bo"], labels=labels, cls=cls)
@@ -509,7 +578,7 @@ def build_report_from_matrices(labels, points, ts=None, symbols=None, title=None
             "tag": pnames[k], "cut": bool(cuts[k]),
             "xyz": _mat(p["xyz"]) if geom else None,
             "B": _mat(p["bo"]),
-            "Bc": {c: _mat(p["classes"][c]) for c in ("sigma", "pi") if c in p["classes"]} if has_cls else None,
+            "Bc": {c: _mat(p["classes"][c]) for c in ("sigma", "pi") if c in p["classes"]} if has_sp else None,
             "n": _num(bk["n_ts"]),
             "nf": _num(ik.get("n_forming_own")), "nb": _num(ik.get("n_breaking_own")),
             "ns": _num(own.get("sigma")), "np": _num(own.get("pi")),
@@ -536,8 +605,12 @@ def build_report_from_matrices(labels, points, ts=None, symbols=None, title=None
         "title": title or "Reaction pathway",
         "atoms": [{"sym": s, "label": l} for s, l in zip(symbols, labels)],
         "frames": frames, "ts": ts, "interpolated": n == 3, "geom": geom, "note": note,
-        "bonds": bonds, "source": source, "has_cls": has_cls, "warnings": warnings, "track": tracked, "has_e": energy is not None, "has_q": has_q, "energy": energy,
+        "bonds": bonds, "source": source, "has_cls": has_sp, "warnings": warnings, "track": tracked, "has_e": energy is not None, "has_q": has_q, "energy": energy,
         "units": {"sigma": float(sigma_unit), "pi": float(pi_unit)},
+        "cell": cell_info["cell"] if cell_info else None, "cell_inv": cell_info["cell_inv"] if cell_info else None,
+        "cell_origin": cell_info["cell_origin"] if cell_info else None, "cell_frac": cell_info["cell_frac"] if cell_info else None,
+        "noise": None if noise is None else {k: v for k, v in noise.items() if k != "pairs"},
+        "classes": list(res["classes"]["classes"]) if res.get("classes") else [],
         "summary": {
             "n_ts": _num(b["n_ts"]), "forming": _num(b["forming"]), "breaking": _num(b["breaking"]),
             "w_forming": _num(b["w_forming"]), "w_breaking": _num(b["w_breaking"]),
@@ -582,7 +655,8 @@ def main(argv=None):
         description="Interactive HTML report of a reaction pathway from bond orders: 3D pathway, "
                     "bond-order correlation diagram and progress map.")
     ap.add_argument("outputs", nargs="+",
-                    help="MinPop reports or Gaussian outputs in path order: reactant first, product last")
+                    help="MinPop reports, Gaussian outputs or LOBSTER directories in path order: reactant first, "
+                         "product last")
     ap.add_argument("--ts", type=int, default=None,
                     help="position of the optimized transition state among the files, counted from 0 (default: the middle file)")
     ap.add_argument("--xyz", nargs="+", default=None,
@@ -598,8 +672,9 @@ def main(argv=None):
                          "nao (NBO output: Wiberg indices in the NAO basis), mayer (Gaussian output with the "
                          "Mayer bond-order block), pauling (.xyz geometries; bond orders from distances), "
                          "reaxff (LAMMPS fix reaxff/bonds files; give --xyz for the 3D view), matrix (saved "
-                         "bond-order matrices, for IAO or any other scheme); default: detect "
-                         "(.xyz files are read as pauling)")
+                         "bond-order matrices, for IAO or any other scheme), lobster (directories with "
+                         "ICOBILIST/ICOOPLIST/ICOHPLIST.lobster and POSCAR, a periodic VASP path); default: detect "
+                         "(.xyz files are read as pauling, directories with LOBSTER lists as lobster)")
     ap.add_argument("--energies", default=None,
                     help="refined energies (DLPNO-CCSD(T), a composite method, another functional): text file "
                          "with one energy in hartree per output, or three values for R, TS and P")
@@ -621,8 +696,28 @@ def main(argv=None):
     ap.add_argument("--export", default=None,
                     help="also write these formats next to the HTML file, comma-separated: pdf, md, xyz, csv, "
                          "json, or all. GitHub shows pdf and md; pdf and md need matplotlib")
+    ap.add_argument("--index", choices=("icobi", "icoop", "icohp"), default="icobi",
+                    help="LOBSTER index to use as the bond order: icobi (default; the robust periodic bond order), "
+                         "icoop (overlap population, has an antibonding sign; unreliable on Cu and Ni), icohp "
+                         "(-ICOHP in eV, an energy-weighted index)")
+    ap.add_argument("--select", default=None,
+                    help="LOBSTER: atoms to keep, 1-based, e.g. 1-9,37,38 (default all)")
+    ap.add_argument("--min-dp", type=float, default=0.0,
+                    help="noise floor: pairs whose |B_P - B_R| is below this are held at the reactant value and "
+                         "dropped from n_TS; reported as the noise-floor line (slabs: 0.02 is a good start)")
+    ap.add_argument("--scale", default=None,
+                    help="LOBSTER: CSV with columns elemA, elemB, factor; each pair's bond order is divided by its "
+                         "factor (ICOBI per MinPop bond order differs by bond type); unknown pairs keep 1 and are listed")
+    ap.add_argument("--no-sum-translations", action="store_true",
+                    help="LOBSTER: keep only the shortest periodic image of every pair instead of summing the images")
+    ap.add_argument("--metals", default=None,
+                    help="LOBSTER: comma-separated lattice elements for the adsorbate/interface/lattice classes "
+                         "(default Cu,Ag,Au,Ni,Pd,Pt)")
     ap.add_argument("-o", "--out", default="report.html", help="HTML file to write (default report.html)")
     a = ap.parse_args(argv)
+    lob = {"index": a.index, "select": a.select, "sum_translations": not a.no_sum_translations, "scale": a.scale}
+    if a.metals:
+        lob["metals"] = tuple(x.strip() for x in a.metals.split(","))
     energies = [float(x) for x in Path(a.energies).read_text().split()] if a.energies else None
     charges = np.loadtxt(a.charges, ndmin=2) if a.charges else None
     out = write_report(a.outputs, out=a.out, xyz=a.xyz, ts=a.ts, title=a.title,
@@ -630,7 +725,8 @@ def main(argv=None):
                        kind=a.kind, energy_label=a.energy_label, scf_energy=not a.no_scf_energy,
                        charges=charges, track=a.track.split(",") if a.track else None,
                        names=a.names.split(",") if a.names else None,
-                       sigma_unit=a.sigma_unit, pi_unit=a.pi_unit, export=a.export)
+                       sigma_unit=a.sigma_unit, pi_unit=a.pi_unit, export=a.export,
+                       lobster=lob, min_dp=a.min_dp)
     print(f"wrote {out}")
 
 
@@ -899,6 +995,9 @@ $("subtitle").textContent=`${NA} atoms, ${NF} path points from ${D.source}. The 
  if(S.n_breaking_own!=null)k.push([pct(S.n_breaking_own),tex(TX`n_{\mathrm{break}}`)+": breaking bonds done at the TS"]);
  if(S.asynchronicity!=null)k.push([(S.asynchronicity>0?"+":"−")+f2(Math.abs(S.asynchronicity)),"asynchronicity, "+tex(TX`n_{\mathrm{break}}-n_{\mathrm{form}}`)]);
  if(D.has_cls&&S.channels.sigma!=null)k.push([pct(S.channels.sigma)+" / "+pct(S.channels.pi),tex(TX`n_{\sigma}`)+" / "+tex(TX`n_{\pi}`)+": σ and π systems done at the TS"]);
+ {const gen=(D.classes||[]).filter(c=>!["sigma","pi","delta","phi"].includes(c));
+  if(gen.length){k.push([gen.map(c=>f2(S.n_class[c])).join(" / "),"share of "+NTS+" by pair class: "+gen.join(" / ")+" (they add to "+NTS+")"]);
+   const own=gen.filter(c=>S.channels[c]!=null);if(own.length)k.push([own.map(c=>pct(S.channels[c])).join(" / "),"own progress of the "+own.join(" / ")+" bonds at the TS"])}}
  const En=D.energy;if(En&&En.alpha!=null)k.push([f2(En.alpha),"Leffler "+tex(TX`\alpha`)+` of the forward reaction, from ${En.label} energies`]);
  $("kpis").innerHTML=k.map(x=>`<div class="kpi"><b>${x[0]}</b><span>${x[1]}</span></div>`).join("");
  const v=$("verdict"),im=S.verdict==="imbalanced";v.classList.add(im?"im":"sy");
@@ -931,8 +1030,9 @@ $("subtitle").textContent=`${NA} atoms, ${NF} path points from ${D.source}. The 
 /* ---- 3D ---- */
 let pscale=0,BG="#ffffff";const cv=$("mol"),cx=cv.getContext("2d");
 const bgDark=()=>{const n=parseInt(BG.slice(1),16);return(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))<120};
-const CPK={H:"#f2f2f2",C:"#5b6068",N:"#3b62d6",O:"#e0382e",F:"#5fbf5f",Cl:"#3fae3f",Br:"#a2452b",I:"#7a3fa0",S:"#e3c22d",P:"#f08a2c",Si:"#c9a878",B:"#f2a8a8",Li:"#b98be0",Na:"#9b6fe0"};
-const RAD={H:.30,C:.42,N:.41,O:.40,F:.38,Cl:.52,Br:.58,I:.66,S:.52,P:.52,Si:.55,Li:.55,Na:.62,K:.72,Mg:.58,Al:.58,Zn:.56,Cu:.56,Fe:.58,Pd:.62,Pt:.62};
+const CPK={H:"#f2f2f2",C:"#5b6068",N:"#3b62d6",O:"#e0382e",F:"#5fbf5f",Cl:"#3fae3f",Br:"#a2452b",I:"#7a3fa0",S:"#e3c22d",P:"#f08a2c",Si:"#c9a878",B:"#f2a8a8",Li:"#b98be0",Na:"#9b6fe0",
+ Cu:"#c88033",Ag:"#c0c0c0",Au:"#e2b93b",Ni:"#50d050",Pd:"#4f8fa8",Pt:"#9aa8b8",Fe:"#e06633",Co:"#f090a0",Zn:"#7d80b0",Rh:"#4f8fa8",Ir:"#6f8fa8"};
+const RAD={H:.30,C:.42,N:.41,O:.40,F:.38,Cl:.52,Br:.58,I:.66,S:.52,P:.52,Si:.55,Li:.55,Na:.62,K:.72,Mg:.58,Al:.58,Zn:.56,Cu:.56,Fe:.58,Pd:.62,Pt:.62,Ag:.62,Au:.62,Ni:.56,Co:.56,Rh:.62,Ir:.62};
 let rot=[[1,0,0],[0,1,0],[0,0,1]];
 function mm(a,b){return a.map((r,i)=>b[0].map((_,j)=>r[0]*b[0][j]+r[1]*b[1][j]+r[2]*b[2][j]))}
 function rx(a){const c=Math.cos(a),s=Math.sin(a);return[[1,0,0],[0,c,-s],[0,s,c]]}
@@ -951,15 +1051,24 @@ function draw3d(){
  const dark=bgDark(),INK=dark?"#f4f4f4":COL.ink,HALO=dark?"rgba(0,0,0,.8)":"rgba(255,255,255,.88)",EDGE=dark?"rgba(255,255,255,.4)":"rgba(0,0,0,.35)";
  const kk=Math.min(NF-2,Math.floor(t)),uu=t-kk,ext=EXT[kk]+(EXT[kk+1]-EXT[kk])*uu,cen=CEN[kk].map((v,q)=>v+(CEN[kk+1][q]-v)*uu);
  const X=lerp("xyz").map(p=>[p[0]-cen[0],p[1]-cen[1],p[2]-cen[2]]),B=lerp("B"),sc=zoom*Math.min(W,H)/(2*ext);
- const P=X.map(p=>[W/2+sc*(rot[0][0]*p[0]+rot[0][1]*p[1]+rot[0][2]*p[2]),H/2-sc*(rot[1][0]*p[0]+rot[1][1]*p[1]+rot[1][2]*p[2]),rot[2][0]*p[0]+rot[2][1]*p[1]+rot[2][2]*p[2]]);
+ const pr=p=>[W/2+sc*(rot[0][0]*p[0]+rot[0][1]*p[1]+rot[0][2]*p[2]),H/2-sc*(rot[1][0]*p[0]+rot[1][1]*p[1]+rot[1][2]*p[2]),rot[2][0]*p[0]+rot[2][1]*p[1]+rot[2][2]*p[2]];
+ const P=X.map(pr);
  const items=[];
+ if(D.cell){/* periodic cell: the a-b footprint over the atoms' extent along c, drawn behind everything */
+  const C=D.cell,o=D.cell_origin.map((v,q)=>v-cen[q]),cn=[];
+  for(const fz of D.cell_frac)for(const ij of [[0,0],[1,0],[1,1],[0,1]])cn.push(pr([0,1,2].map(q=>o[q]+ij[0]*C[0][q]+ij[1]*C[1][q]+fz*C[2][q])));
+  cx.setLineDash([3,4]);cx.lineWidth=1;cx.strokeStyle=EDGE;cx.globalAlpha=.7;cx.beginPath();
+  for(let q=0;q<4;q++){const a=cn[q],b=cn[(q+1)%4],c=cn[4+q],d=cn[4+(q+1)%4];cx.moveTo(a[0],a[1]);cx.lineTo(b[0],b[1]);cx.moveTo(c[0],c[1]);cx.lineTo(d[0],d[1]);cx.moveTo(a[0],a[1]);cx.lineTo(c[0],c[1])}
+  cx.stroke();cx.setLineDash([]);cx.globalAlpha=1}
+ const mic=(i,j)=>{if(!D.cell)return null;const d=[0,1,2].map(q=>X[j][q]-X[i][q]),f=[0,1,2].map(q=>Math.round(d[0]*D.cell_inv[0][q]+d[1]*D.cell_inv[1][q]+d[2]*D.cell_inv[2][q]));
+  if(!f.some(v=>v!==0))return null;const s=[0,1,2].map(q=>f[0]*D.cell[0][q]+f[1]*D.cell[1][q]+f[2]*D.cell[2][q]);return[pr([0,1,2].map(q=>X[j][q]-s[q])),pr([0,1,2].map(q=>X[i][q]+s[q]))]};
  for(let i=0;i<NA;i++)items.push({z:P[i][2],a:i});
  const Bs=D.has_cls?lerp("Bc","sigma"):null,Bp=D.has_cls?lerp("Bc","pi"):null,inFocus=new Set();
  const labMode=$("lab").value;
  for(let i=0;i<NA;i++)for(let j=i+1;j<NA;j++){const b=B[i][j],key=i+"-"+j,pk=tracked.has(key),k=pk?kindOf[key]:null;
   if(pk){inFocus.add(i);inFocus.add(j)}
   if(Math.abs(b)<0.06&&!(k&&Math.abs(b)>=0.03))continue;if(b<0&&b>-0.06)continue;if(b<0&&!pk&&NA>12)continue;
-  items.push({z:(P[i][2]+P[j][2])/2-0.01,i,j,b,k,pk,fr:strands(b,Bs?Bs[i][j]:null,Bp?Bp[i][j]:null)})}
+  items.push({z:(P[i][2]+P[j][2])/2-0.01,i,j,b,k,pk,g:mic(i,j),fr:strands(b,Bs?Bs[i][j]:null,Bp?Bp[i][j]:null)})}
  items.sort((p,q)=>p.z-q.z);
  for(const it of items){
   if(it.a!=null){const p=P[it.a],sym=D.atoms[it.a].sym,r=sc*(RAD[sym]||.48)*(1+0.035*p[2]),c=CPK[sym]||"#c58ad6";
@@ -967,7 +1076,8 @@ function draw3d(){
    cx.globalAlpha=focus&&!inFocus.has(it.a)?.28:1;cx.beginPath();cx.arc(p[0],p[1],r,0,7);cx.fillStyle=g;cx.fill();cx.lineWidth=1;cx.strokeStyle=EDGE;cx.stroke();cx.globalAlpha=1;
    if(labMode==="all"||(labMode==="tracked"&&inFocus.has(it.a))||(labMode==="heavy"&&sym!=="H")){cx.font="600 12px system-ui,sans-serif";cx.textAlign="center";cx.textBaseline="middle";
     cx.lineWidth=3;cx.strokeStyle=HALO;cx.strokeText(D.atoms[it.a].label,p[0],p[1]-r-9);cx.fillStyle=INK;cx.fillText(D.atoms[it.a].label,p[0],p[1]-r-9)}
-  }else{const a=P[it.i],b=P[it.j],dim=focus&&!it.pk;cx.lineCap="round";
+  }else{const dim=focus&&!it.pk,segs=it.g?[[P[it.i],it.g[0]],[P[it.j],it.g[1]]]:[[P[it.i],P[it.j]]];cx.lineCap="round";
+   segs.forEach(([a,b],sq)=>{
    if(it.b<0){cx.beginPath();cx.moveTo(a[0],a[1]);cx.lineTo(b[0],b[1]);cx.setLineDash([4,5]);cx.lineWidth=dim?1:2;cx.strokeStyle=COL.anti;cx.globalAlpha=dim?.25:1;cx.stroke()}
    else{const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,ux=-dy/L,uy=dx/L,m=it.fr.length,gap=sc*0.105,col=it.k?kcol(it.k):COL.spec;
     if(hov===it.i+"-"+it.j){cx.beginPath();cx.moveTo(a[0],a[1]);cx.lineTo(b[0],b[1]);cx.lineWidth=sc*0.062*m+12;cx.strokeStyle="rgba(255,210,63,.75)";cx.stroke()}
@@ -975,9 +1085,9 @@ function draw3d(){
      cx.beginPath();cx.moveTo(a[0]+ux*off,a[1]+uy*off);cx.lineTo(b[0]+ux*off,b[1]+uy*off);
      cx.setLineDash(f<0.6?[w*1.6,w*1.9]:[]);cx.lineWidth=dim?1:w;cx.strokeStyle=dim?COL.spec:col;cx.globalAlpha=dim?.3:1;cx.stroke()})}
    cx.setLineDash([]);cx.globalAlpha=1;
-   if(it.k&&it.b>=0&&!dim){cx.font="11.5px system-ui,sans-serif";cx.textAlign="center";cx.textBaseline="middle";
+   if(sq===0&&it.k&&it.b>=0&&!dim){cx.font="11.5px system-ui,sans-serif";cx.textAlign="center";cx.textBaseline="middle";
     const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,o=sc*0.105*(it.fr.length-1)/2+11,mx=(a[0]+b[0])/2-dy/L*o,my=(a[1]+b[1])/2+dx/L*o;
-    cx.lineWidth=3;cx.strokeStyle=HALO;cx.strokeText(it.b.toFixed(2),mx,my);cx.fillStyle=dark?tint(kcol(it.k),.45):kcol(it.k);cx.fillText(it.b.toFixed(2),mx,my)}}
+    cx.lineWidth=3;cx.strokeStyle=HALO;cx.strokeText(it.b.toFixed(2),mx,my);cx.fillStyle=dark?tint(kcol(it.k),.45):kcol(it.k);cx.fillText(it.b.toFixed(2),mx,my)}})}
  }
  if($("ekey").checked){const seen=[];D.atoms.forEach(a=>{if(!seen.includes(a.sym))seen.push(a.sym)});
   seen.sort((a,b)=>(a==="C"?0:a==="H"?1:2)-(b==="C"?0:b==="H"?1:2)||a.localeCompare(b));

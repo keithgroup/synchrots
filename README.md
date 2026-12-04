@@ -109,6 +109,7 @@ The bond orders can come from any of these, chosen with `--kind` (detected when 
 | `pauling` | `.xyz` geometries; bond orders from the distances | geometry |
 | `reaxff` | LAMMPS `fix reaxff/bonds` files (give `--kind reaxff`; add `--xyz` for the 3D view) | none |
 | `matrix` | saved matrices (`.npy`, `.csv`, `.json`, ...), for IAO [13] or any other scheme | none; `--charges` and `--xyz` add them |
+| `lobster` | LOBSTER directories of a periodic VASP path (ICOBI by default; `--index icoop\|icohp`), detected | adsorbate/interface/lattice class split, Mulliken charges, cell and geometry, OUTCAR energy; `--select`, `--min-dp`, `--scale`: see `synchrots/README_LOBSTER.md` |
 
 Only MinPop reports carry the symmetry decomposition, so the $`\sigma`$/$`\pi`$ switches and the multiple-bond lines by class appear for them alone. Everything else on the page works for every kind.
 
@@ -384,6 +385,7 @@ The three files of a reaction must have the same atoms in the same order. Synchr
 | Mayer [11] | `mayer_from_gaussian(path_or_text)` | Gaussian output with `Pop=(Full) IOp(6/27=122)` |
 | ReaxFF [14] | `reaxff_from_lammps(path)` | LAMMPS `fix reaxff/bonds` file (last frame by default) |
 | any saved matrix | `load_matrix(path, key=None, index=None)` | `.npy`, `.npz`, `.csv`, `.txt`, `.json`, `.h5` |
+| LOBSTER ICOBI / ICOOP / −ICOHP (periodic DFT) | `read_lobster_dir(path, index=...)` (`synchrots.lobster`; `kind="lobster"` in `load_three`) | VASP + LOBSTER directory with `ICOBILIST.lobster` etc. and POSCAR; see `synchrots/README_LOBSTER.md` |
 
 ```python
 R, T, P, labels = synchrots.load_three("R.xyz", "TS.xyz", "P.xyz", kind="pauling")
@@ -428,6 +430,19 @@ These readers return bond orders directly; only MBS condensed populations are do
 | `reaxff_from_lammps(path, natoms=None, frame=-1)` | `(matrix, types)` from a LAMMPS bonds file. |
 | `load_matrix(path, key=None, index=None)` | Square matrix from npy/npz/csv/txt/json/h5; diagonal zeroed, symmetrized. |
 | `load_three(R, TS, P, kind=...)` | The three matrices of a reaction from one source kind, with labels when the reader provides them. |
+
+### `synchrots.lobster` (periodic DFT: VASP + LOBSTER)
+
+| Function | Does |
+|---|---|
+| `is_lobster_dir(path)` | True for a directory with `ICOBILIST/ICOOPLIST/ICOHPLIST.lobster` (or a `lobster/` subfolder). |
+| `read_lobster_dir(path, index='icobi', select=None, sum_translations=True, min_abs=0.0, scale=None)` | dict: `bo`, `labels` (LOBSTER numbering, POSCAR order), `classes` (adsorbate / interface / lattice), `orbital_classes` (s-s, s-d, ... from orbitalwise rows), `charges`, `loewdin`, `cell`, `xyz`, `energy` (hartree), `spilling`, ... |
+| `lobster_matrix(path, **kw)` | `(matrix, labels)`. |
+| `classes_for_slab(matrix, labels, metals=METALS)` | the additive pair-type split of any matrix. |
+| `noise_floor(mats, min_dp, classes=None)` | hold pairs with \|B_P − B_R\| < min_dp at the reactant value; returns the bookkeeping. |
+| `read_scale(csv_or_dict)` | element-pair factors for `scale=`. |
+
+Guidance on the three indices, the classes, the noise floor and the scale constants: `synchrots/README_LOBSTER.md`.
 
 ### `synchrots.leffler` (optional, needs energies)
 
@@ -488,6 +503,8 @@ synchrots/
   leffler.py      optional: Leffler alpha from Marcus theory (needs energies), comparison with n_TS
   sources.py      other bond orders: Pauling (xyz), Wiberg and Mayer (Gaussian), ReaxFF (LAMMPS),
                   saved matrices (npy/csv/json/h5)
+  lobster.py      periodic DFT: LOBSTER ICOBI/ICOOP/ICOHP lists from VASP runs, pair-type classes,
+                  noise floor, scale factors (README_LOBSTER.md, LOBSTER_NOTES.md)
   decompose.py    n_TS; bonding, antibonding, symmetry-resolved and per-class analysis;
                   imbalance and the bond-order Hammond test; analyze_reaction, summary
 examples/
@@ -498,13 +515,15 @@ examples/
                               energetics/ (example_energetics_eV.csv, illustrative numbers)
 tests/
   test_synchrots.py               41 tests: parsing, identities, synthetic cases, vinylidene verdicts
+  test_lobster.py                 13 tests: synthetic LOBSTER lists (translations, spins, orbitalwise rows,
+                                  select, class identity, noise floor, scale), one on real slab data if present
 ```
 
 ```bash
 python -m pytest tests/ -q
 ```
 
-**Adding a reader for another program.** Return a full symmetric `(N, N)` bond-order matrix (diagonal values are ignored), labels, and optionally a `{class: matrix}` dict for the symmetry split. Feed the matrices to `bonding`, `antibonding`, `imbalance`, `bonding_by_class`, `analyze_by_class`; or add a branch in `analyze_reaction` beside the MinPop one, keyed on a detection function, so the file type is recognized automatically.
+**Adding a reader for another program.** Return a full symmetric `(N, N)` bond-order matrix (diagonal values are ignored), labels, and optionally a `{class: matrix}` dict for the symmetry split (any additive split works: the class names need not be σ/π/δ/φ; `synchrots.lobster` uses adsorbate / interface / lattice). Feed the matrices to `bonding`, `antibonding`, `imbalance`, `bonding_by_class`, `analyze_by_class`; or add a branch in `analyze_reaction` beside the MinPop one, keyed on a detection function, so the file type is recognized automatically.
 
 **Invariants the tests enforce.** Contributions sum to $`n_{\mathrm{TS}}`$; weights sum to 1; forming + breaking $`= n_{\mathrm{TS}}`$; the $`\sigma`$, $`\pi`$, $`\delta`$ and $`\phi`$ contributions sum to the total contributions and the $`n_{\mathrm{TS},c}`$ to $`n_{\mathrm{TS}}`$; a TS on the straight R → P line gives $`a_{\mathrm{excess}} = 0`$, zero spread and a synchronous verdict; a class's own $`n_{\mathrm{TS}}`$ equals its `own_progress`; mixed file sources are rejected.
 

@@ -13,6 +13,15 @@ def _mneg(x):
     return np.maximum(-np.asarray(x, dtype=float), 0.0)
 
 
+_CANONICAL = ("sigma", "pi", "delta", "phi")
+
+
+def class_order(cls):
+    """Class names of a {class: matrix} dict: sigma, pi, delta, phi first (MinPop),
+    then any other classes (LOBSTER pair types, orbital shells, ...) in their own order."""
+    return [c for c in _CANONICAL if c in cls] + [c for c in cls if c not in _CANONICAL]
+
+
 # --------------------------------------------------------------------------
 # bonding channel
 # --------------------------------------------------------------------------
@@ -195,7 +204,9 @@ def bonding_by_class(BO_R, BO_TS, BO_P, cls_R, cls_TS, cls_P=None, eps=1e-12):
     Parameters
     ----------
     BO_R, BO_TS, BO_P : total bond-order matrices
-    cls_R, cls_TS     : dicts {'sigma','pi','delta','phi'} -> (N,N) at R and TS
+    cls_R, cls_TS     : dicts {'sigma','pi','delta','phi'} -> (N,N) at R and TS;
+                        any other additive split works the same way (the LOBSTER
+                        reader gives {'adsorbate','interface','lattice'})
     cls_P             : same at P; needed for n_c,own only
 
     Returns dict with
@@ -211,7 +222,7 @@ def bonding_by_class(BO_R, BO_TS, BO_P, cls_R, cls_TS, cls_P=None, eps=1e-12):
     tot = float((dP * dP).sum())
     if tot <= 0:
         raise ValueError("B_P equals B_R: no reaction direction")
-    classes = [c for c in ("sigma", "pi", "delta", "phi") if c in cls_TS]
+    classes = class_order(cls_TS)
     n_class, contrib, dT_class, own = {}, {}, {}, {}
     for c in classes:
         dTc = _off(cls_TS[c]) - _off(cls_R[c])
@@ -395,9 +406,7 @@ def analyze_by_class(cls_R, cls_TS, cls_P, min_change=1e-6, **kw):
     Returns {cls: {'bonding', 'anti', 'imbalance', 'hammond'}}.
     """
     out = {}
-    for c in ("sigma", "pi", "delta", "phi"):
-        if c not in cls_TS:
-            continue
+    for c in class_order(cls_TS):
         R, T, P = _off(cls_R[c]), _off(cls_TS[c]), _off(cls_P[c])
         if float(((P - R) ** 2).sum()) < min_change:
             continue
@@ -459,10 +468,13 @@ def analyze_files(path_R, path_TS, path_P, kind="matrix", labels=None, **kw):
     """
     analyze_matrices() on files of one source kind: 'matrix' (npy/csv/json/h5),
     'pauling' (xyz), 'wiberg' / 'mayer' (Gaussian output), 'reaxff' (LAMMPS
-    bonds file). Reader keyword arguments go through `kw` is not supported
+    bonds file), 'lobster' (LOBSTER directories; `kw` goes to the reader:
+    index, select, scale, ...). Other reader keyword arguments are not taken
     here; call synchrots.sources.load_three() and analyze_matrices() for that.
     """
     from .sources import load_three
+    if kind == "lobster":
+        return analyze_reaction(path_R, path_TS, path_P, labels=labels, lobster=kw)
     R, T, P, lab = load_three(path_R, path_TS, path_P, kind=kind)
     res = analyze_matrices(R, T, P, labels=labels or lab)
     res["source"] = kind
@@ -472,39 +484,71 @@ def analyze_files(path_R, path_TS, path_P, kind="matrix", labels=None, **kw):
 # --------------------------------------------------------------------------
 # convenience
 # --------------------------------------------------------------------------
-def analyze_reaction(path_R, path_TS, path_P, factor=2.0, labels=None, **kw):
+def analyze_reaction(path_R, path_TS, path_P, factor=2.0, labels=None, lobster=None, min_dp=0.0, **kw):
     """
-    Parse three outputs (Gaussian logs or MinPop reports, auto-detected) and
-    run both channels. With MinPop -symmetry reports the symmetry-resolved
-    bonding split is included under 'classes'.
+    Parse three outputs (Gaussian logs, MinPop reports or LOBSTER directories,
+    auto-detected) and run both channels. With MinPop -symmetry reports the
+    symmetry-resolved bonding split is included under 'classes'; with LOBSTER
+    directories the pair-type split (adsorbate / interface / lattice) is.
+
+    lobster : keyword arguments for synchrots.lobster.read_lobster_dir
+              (index='icobi'|'icoop'|'icohp', select, scale, sum_translations,
+              min_abs); used when the paths are LOBSTER directories
+    min_dp  : noise floor: pairs with |B_P - B_R| below it are held at their
+              reactant value and drop out of n_TS (synchrots.lobster.noise_floor);
+              the result carries the bookkeeping under 'noise'
 
     Returns dict with keys: labels, BO_R, BO_TS, BO_P, bonding, anti,
-    source ('gaussian' | 'minpop'), and classes (or None).
+    source ('gaussian' | 'minpop' | 'lobster'), and classes (or None).
     """
     from .gaussian import load_bond_orders, read_output
     from .minpop import is_minpop_output, load_minpop
+    from .lobster import is_lobster_dir, read_lobster_dir, noise_floor
 
     paths = (path_R, path_TS, path_P)
-    minpop = [is_minpop_output(read_output(p)) for p in paths]
-    if any(minpop) and not all(minpop):
-        raise ValueError("mixing Gaussian and MinPop files in one reaction")
-
+    lob = [is_lobster_dir(p) for p in paths]
+    if any(lob) and not all(lob):
+        raise ValueError("mixing LOBSTER directories with other files in one reaction")
     cls = None
-    if all(minpop):
-        reps = [load_minpop(p, factor=factor) for p in paths]
+    extra = {}
+    if all(lob):
+        reps = [read_lobster_dir(p, **(lobster or {})) for p in paths]
         BO_R, BO_TS, BO_P = (r["bo"] for r in reps)
         lab = reps[0]["labels"]
-        if all(r["classes"] is not None for r in reps):
-            cls = tuple(r["classes"] for r in reps)
-        source = "minpop"
+        for r, p in zip(reps[1:], paths[1:]):
+            if r["labels"] != lab:
+                raise ValueError(f"{p}: atoms differ from {path_R}; every image needs the same POSCAR species "
+                                 f"order and counts")
+        cls = tuple(r["classes"] for r in reps)
+        source = "lobster"
+        extra = {"lobster": reps, "orbital_classes": (tuple(r["orbital_classes"] for r in reps)
+                                                      if all(r["orbital_classes"] for r in reps) else None)}
     else:
-        BO_R, lab, _ = load_bond_orders(path_R, factor=factor)
-        BO_TS, _, _ = load_bond_orders(path_TS, factor=factor)
-        BO_P, _, _ = load_bond_orders(path_P, factor=factor)
-        source = "gaussian"
+        minpop = [is_minpop_output(read_output(p)) for p in paths]
+        if any(minpop) and not all(minpop):
+            raise ValueError("mixing Gaussian and MinPop files in one reaction")
+        if all(minpop):
+            reps = [load_minpop(p, factor=factor) for p in paths]
+            BO_R, BO_TS, BO_P = (r["bo"] for r in reps)
+            lab = reps[0]["labels"]
+            if all(r["classes"] is not None for r in reps):
+                cls = tuple(r["classes"] for r in reps)
+            source = "minpop"
+        else:
+            BO_R, lab, _ = load_bond_orders(path_R, factor=factor)
+            BO_TS, _, _ = load_bond_orders(path_TS, factor=factor)
+            BO_P, _, _ = load_bond_orders(path_P, factor=factor)
+            source = "gaussian"
 
+    noise = None
+    if min_dp and min_dp > 0:
+        mats, cls_list, noise = noise_floor([BO_R, BO_TS, BO_P], min_dp, list(cls) if cls else None)
+        BO_R, BO_TS, BO_P = mats
+        cls = tuple(cls_list) if cls_list else cls
     res = analyze_matrices(BO_R, BO_TS, BO_P, labels=labels or lab, cls=cls, **kw)
     res["source"] = source
+    res["noise"] = noise
+    res.update(extra)
     return res
 
 
@@ -521,10 +565,14 @@ def summary(res):
     if res.get("classes"):
         c = res["classes"]
         parts = "  ".join(f"{k}: {c['n_class'][k]:+.4f}" for k in c["classes"])
-        print(f"n_TS by symmetry : {parts}")
+        by = "symmetry" if "sigma" in c["classes"] else "class   "
+        print(f"n_TS by {by} : {parts}")
         print(f"  (sum {sum(c['n_class'].values()):.4f}; own-channel progress "
               + "  ".join(f"{k}: {c['own_progress'][k]:.3f}" for k in c["classes"]
                           if np.isfinite(c["own_progress"][k])) + ")")
+    if res.get("noise") and res["noise"]["min_dp"] > 0:
+        from .lobster import noise_floor_line
+        print("noise floor      : " + noise_floor_line(res["noise"]))
     print(f"a_excess         : {a['a_excess']:+.4f}")
     print(f"  antibonding R  : {a['a_R']:.4f}")
     print(f"  antibonding TS : {a['a_TS']:.4f}")

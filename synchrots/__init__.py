@@ -2,7 +2,8 @@
 
 The analysis works on any bond-order matrices (MBS populations from Gaussian or
 MinPop, Wiberg/NAO, IAO, Mayer, Pauling, ReaxFF, or saved matrices). MinPop
-adds the sigma/pi/delta/phi decomposition, which gives the per-class analysis."""
+adds the sigma/pi/delta/phi decomposition, which gives the per-class analysis;
+LOBSTER directories (periodic DFT) add the adsorbate/interface/lattice split."""
 
 from .gaussian import (
     read_output,
@@ -26,6 +27,13 @@ from .sources import (
     load_matrix,
     load_three,
 )
+from .lobster import (
+    is_lobster_dir,
+    read_lobster_dir,
+    lobster_matrix,
+    classes_for_slab,
+    noise_floor,
+)
 from .leffler import (
     intrinsic_barrier,
     leffler_alpha,
@@ -35,6 +43,7 @@ from .leffler import (
     alpha_pivot,
 )
 from .decompose import (
+    class_order,
     bonding,
     decompose,
     bonding_by_class,
@@ -69,6 +78,7 @@ __all__ = [
     "bonding_by_class", "class_table",
     "pauling_from_xyz", "wiberg_from_gaussian", "mayer_from_gaussian",
     "reaxff_from_lammps", "load_matrix", "load_three",
+    "is_lobster_dir", "read_lobster_dir", "lobster_matrix", "classes_for_slab", "noise_floor",
     "imbalance", "hammond_bond_order", "imbalance_report",
     "intrinsic_barrier", "leffler_alpha", "compare_with_alpha", "alpha_table", "leffler_from_csv", "alpha_pivot",
     "analyze_by_class", "class_summary", "analyze_matrices", "analyze_files",
