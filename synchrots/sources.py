@@ -15,6 +15,9 @@ orders, and a generic file loader:
     load_matrix(path, key=None, index=None)  .npy / .npz / .csv / .txt / .json / .h5
     load_three(R, TS, P, kind=..., **kw)  the three matrices of a reaction
 
+Periodic (VASP + LOBSTER) bond orders are read by synchrots.lobster
+(read_lobster_dir; kind='lobster' here), with a pair-type class split.
+
 None of these carry a symmetry (σ/π/δ/φ) resolution; that exists only for
 MinPop reports. Use synchrots.analyze_matrices(BO_R, BO_TS, BO_P, labels) for the
 bonding, antibonding, imbalance and Hammond analysis of any matrices.
@@ -239,10 +242,13 @@ def load_three(path_R, path_TS, path_P, kind="matrix", **kw):
     The three matrices of a reaction from one source kind:
       'matrix'  -> load_matrix          'pauling' -> pauling_from_xyz
       'wiberg'  -> wiberg_from_gaussian 'mayer'   -> mayer_from_gaussian
-      'reaxff'  -> reaxff_from_lammps
+      'reaxff'  -> reaxff_from_lammps 'lobster' -> synchrots.lobster.lobster_matrix
+                                      (directories; kw: index, select, scale, ...)
     Returns (BO_R, BO_TS, BO_P, labels or None).
     """
+    from .lobster import lobster_matrix
     readers = {"matrix": lambda p: (load_matrix(p, **kw), None),
+               "lobster": lambda p: lobster_matrix(p, **kw),
                "pauling": lambda p: pauling_from_xyz(p, **kw),
                "wiberg": lambda p: wiberg_from_gaussian(p, **kw),
                "mayer": lambda p: (mayer_from_gaussian(p, **kw)[0], None),
