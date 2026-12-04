@@ -82,11 +82,15 @@ def _mbs_charges(text):
 
 
 def _natural_charges(text):
-    """Natural charges from the last NBO 'Summary of Natural Population Analysis'."""
+    """Natural charges from the last total-density NBO 'Summary of Natural
+    Population Analysis' (an open shell prints alpha- and beta-spin summaries
+    after it, whose 'charges' are half-populations)."""
+    from .sources import _total_density_hits
     lines = text.splitlines()
     hits = [i for i, ln in enumerate(lines) if "Summary of Natural Population Analysis" in ln]
     if not hits:
         return None
+    hits = _total_density_hits(lines, hits)
     q = []
     for ln in lines[hits[-1] + 1:]:
         m = re.match(r"^\s*([A-Z][a-z]?)\s+(\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)", ln)
@@ -128,8 +132,9 @@ def _load_point(path, factor, kind="auto"):
                 "gaussian" if "MBS Condensed to atoms" in text else
                 "nao" if _H_WIBERG.search(text) else None)
         if kind is None:
-            raise ValueError(f"{path}: no MinPop report, Gaussian MBS section or NBO Wiberg matrix found; "
-                             f"give --kind, or save the bond-order matrix and use --kind matrix")
+            # no bond orders in this file: build_report falls back to Pauling bond orders
+            _, sym, xyz = parse_geometry(text)
+            return dict(blank, bo=None, labels=None, symbols=sym, xyz=xyz, energy=_scf_energy(text), kind=None)
     if kind == "minpop":
         r = load_minpop(path, factor=factor)
         bo, labels, classes, charges = r["bo"], r["labels"], r["classes"], r["charges"]
@@ -349,6 +354,29 @@ def build_report(outputs, xyz=None, ts=None, title=None, factor=2.0, min_weight=
             raise ValueError("give one .xyz file per output")
         for p, x in zip(pts, xyz):
             p["symbols"], p["xyz"] = _read_xyz(x)
+    extra = []
+    missing = [Path(o).name for o, p in zip(outputs, pts) if p["bo"] is None]
+    if missing:
+        # No bond orders were given: default to Pauling bond orders from the geometries, for
+        # every point, so that all points use the same definition.
+        from . import pauling as _pb
+        for o, p in zip(outputs, pts):
+            if p["symbols"] is None or p["xyz"] is None:
+                raise ValueError(f"{o}: no bond orders (MinPop report, Gaussian MBS section or NBO Wiberg "
+                                 f"matrix) and no geometry found, so Pauling bond orders cannot be used "
+                                 f"either. Give --kind, a geometry with --xyz, or a saved matrix "
+                                 f"with --kind matrix.")
+            sym = [str(a).capitalize() for a in p["symbols"]]
+            M = np.asarray(_pb.bond_order_matrix(sym, [tuple(c) for c in p["xyz"]], full=True), float)
+            p.update(bo=M - np.diag(np.diag(M)), labels=[f"{a}{i + 1}" for i, a in enumerate(sym)],
+                     classes=None, charges=None, kind="Pauling bond orders (from the geometries)")
+        some = len(missing) < len(outputs)
+        extra.append("Bond orders: " + ("none were found in " + ", ".join(missing[:6])
+                                       + (" and others" if len(missing) > 6 else "") if some
+                                       else "the input files hold none") +
+                     ", so Pauling bond orders from the geometries are used for every point. They follow "
+                     "distances only; give outputs with MinPop, MBS, NBO or Mayer bond orders, or --kind, "
+                     "for electronic bond orders.")
     if not scf_energy:
         for p in pts:
             p["energy"] = None
@@ -366,13 +394,14 @@ def build_report(outputs, xyz=None, ts=None, title=None, factor=2.0, min_weight=
                                       min_weight=min_weight, source=pts[0]["kind"],
                                       files=[Path(p).name for p in outputs],
                                       refined=energies, refined_label=energy_label,
-                                      sigma_unit=sigma_unit, pi_unit=pi_unit, track=track, names=names)
+                                      sigma_unit=sigma_unit, pi_unit=pi_unit, track=track, names=names,
+                                      extra_warnings=extra)
 
 
 def build_report_from_matrices(labels, points, ts=None, symbols=None, title=None, min_weight=1e-2,
                                source="bond-order matrices", files=None, note=None,
                                refined=None, refined_label=None, scf_label="SCF",
-                               sigma_unit=0.6, pi_unit=0.5, track=None, names=None):
+                               sigma_unit=0.6, pi_unit=0.5, track=None, names=None, extra_warnings=None):
     """
     Build the report from matrices already in memory (for other programs and
     plug-ins). Returns the HTML text.
@@ -428,8 +457,8 @@ def build_report_from_matrices(labels, points, ts=None, symbols=None, title=None
                                         for k in range(n)]
     if len(pnames) != n:
         raise ValueError("give one name per path point")
-    warnings = _order_warnings(pnames, symbols, [p["bo"] for p in pts],
-                               [p["xyz"] for p in pts] if geom else None)
+    warnings = list(extra_warnings or []) + _order_warnings(pnames, symbols, [p["bo"] for p in pts],
+                                                            [p["xyz"] for p in pts] if geom else None)
     cuts = _segment_cuts([p["xyz"] for p in pts], symbols) + [False] if geom else [False] * n
     tracked = []
     for item in (track or []):

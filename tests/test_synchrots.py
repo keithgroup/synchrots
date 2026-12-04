@@ -206,6 +206,72 @@ def test_wiberg_parser():
     assert np.isclose(M[0, 1], 2.05) and np.isclose(M[2, 0], 0.92) and M[0, 0] == 0
 
 
+def _nbo_block(v12):
+    return ("     Wiberg bond index matrix in the NAO basis:\n\n"
+            "     Atom    1       2\n     ---- ------  ------\n"
+            f"  1. C   0.0000  {v12:.4f}\n  2. C   {v12:.4f}  0.0000\n\n")
+
+
+def _nbo_summary(q1, q2):
+    return (" Summary of Natural Population Analysis:\n\n"
+            "                                       Natural Population\n"
+            "                Natural  -----------------------------------------------\n"
+            "    Atom  No    Charge         Core      Valence    Rydberg      Total\n"
+            " -----------------------------------------------------------------------\n"
+            f"      C    1   {q1:8.5f}      1.99900     4.00000    0.00100     6.00000\n"
+            f"      C    2   {q2:8.5f}      1.99900     4.00000    0.00100     6.00000\n"
+            " =======================================================================\n")
+
+
+NBO_START = "            N A T U R A L   A T O M I C   O R B I T A L   A N D\n"
+NBO_ALPHA = " *******         Alpha spin orbitals         *******\n"
+NBO_BETA = " *******         Beta  spin orbitals         *******\n"
+NBO_OPEN = (NBO_START + _nbo_summary(-0.25, 0.25) + _nbo_block(1.5077)
+            + NBO_ALPHA + _nbo_summary(0.10, 0.40) + _nbo_block(0.3771)
+            + NBO_BETA + _nbo_summary(0.15, 0.35) + _nbo_block(0.3767))
+
+
+def test_wiberg_parser_open_shell_takes_total_density():
+    # open shell: total, alpha and beta matrices; the default is the total one
+    M, lab = synchrots.wiberg_from_gaussian(NBO_OPEN)
+    assert np.isclose(M[0, 1], 1.5077)
+    M, _ = synchrots.wiberg_from_gaussian(NBO_OPEN, total=False)
+    assert np.isclose(M[0, 1], 0.3767)                      # beta spin, as printed last
+    M, _ = synchrots.wiberg_from_gaussian(NBO_OPEN, occurrence=1, total=False)
+    assert np.isclose(M[0, 1], 0.3771)                      # alpha spin
+    # two jobs in one file: the last job's total-density matrix
+    two = NBO_OPEN + NBO_START + _nbo_block(1.9000) + NBO_ALPHA + _nbo_block(0.5) \
+        + NBO_BETA + _nbo_block(0.4)
+    M, _ = synchrots.wiberg_from_gaussian(two)
+    assert np.isclose(M[0, 1], 1.9000)
+    M, _ = synchrots.wiberg_from_gaussian(two, occurrence=0)
+    assert np.isclose(M[0, 1], 1.5077)
+
+
+def test_natural_charges_open_shell_take_total_density():
+    from synchrots.report import _natural_charges
+    q = _natural_charges(NBO_OPEN)
+    assert np.allclose(q, [-0.25, 0.25])
+
+
+def test_pauling_radii_cover_s_cl_br(tmp_path):
+    f = tmp_path / "ch3br.xyz"
+    f.write_text("5\nCH3Br\nC 0.0 0.0 0.0\nBr 0.0 0.0 1.934\nH 1.03 0.0 -0.33\n"
+                 "H -0.51 0.89 -0.33\nH -0.51 -0.89 -0.33\n")
+    M, lab = synchrots.pauling_from_xyz(str(f), bonds=[(0, 1), (0, 2), (0, 3), (0, 4)])
+    assert lab[1] == "Br2"
+    # D1 = 0.75 + 1.14; b is the mean of the double- and triple-bond anchors
+    b = 0.5 * ((1.89 - 1.76) / np.log(2) + (1.89 - 1.70) / np.log(3))
+    assert np.isclose(M[0, 1], np.exp((1.89 - 1.934) / b), atol=1e-6)
+    for el in ("S", "Cl", "Br"):
+        assert el in synchrots.pauling.RADII
+    # an element without radii raises, so a calling script can skip the structure
+    g = tmp_path / "sih4.xyz"
+    g.write_text("2\nx\nSi 0 0 0\nH 0 0 1.48\n")
+    with pytest.raises(ValueError, match="Si"):
+        synchrots.pauling_from_xyz(str(g))
+
+
 def test_reaxff_parser(tmp_path):
     f = tmp_path / "bonds.reaxff"
     f.write_text("# Timestep 0\n# id type nb id_1...id_nb mol bo_1...bo_nb abo nlp q\n"
@@ -537,3 +603,25 @@ def test_every_element_has_a_symbol():
 def test_old_spellings_still_work():
     assert synchrots.analyse_reaction is synchrots.analyze_reaction
     assert synchrots.analyse_matrices is synchrots.analyze_matrices
+
+
+def test_report_defaults_to_pauling_without_bond_orders(tmp_path):
+    """Outputs that hold a geometry but no bond orders give a Pauling report, with a note."""
+    logs = []
+    for x in ("R", "TS", "P"):
+        text = (DATA / f"sn2_{x}.log").read_text()
+        cut = text[:text.rfind("\n", 0, text.find("MBS Condensed to atoms"))] + "\n"
+        f = tmp_path / f"sn2_{x}.log"
+        f.write_text(cut)
+        logs.append(f)
+    d = _report_data(synchrots.build_report(logs, ts=1))
+    assert d["source"].startswith("Pauling") and d["units"]["sigma"] == 1.0 and not d["has_q"]
+    assert d["warnings"] and d["warnings"][0].startswith("Bond orders:")
+    # one file with bond orders and two without: Pauling for all three, and the files are named
+    d = _report_data(synchrots.build_report([DATA / "sn2_R.log", logs[1], logs[2]], ts=1))
+    assert d["source"].startswith("Pauling") and "sn2_TS.log" in d["warnings"][0]
+    # files with bond orders are untouched, and an explicit kind still fails loudly
+    d = _report_data(synchrots.build_report([DATA / f"sn2_{x}.log" for x in ("R", "TS", "P")], ts=1))
+    assert d["source"].startswith("Gaussian") and not any(w.startswith("Bond orders") for w in d["warnings"])
+    with pytest.raises(ValueError, match="Wiberg"):
+        synchrots.build_report(logs, ts=1, kind="nao")

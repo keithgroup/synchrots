@@ -34,7 +34,35 @@ import numpy as np
 from .gaussian import read_output
 
 _H_WIBERG = re.compile(r"Wiberg bond index matrix in the NAO basis", re.I)
+_H_NBO_SPIN = re.compile(r"\*+\s+(Alpha|Beta)\s+spin orbitals\s+\*+", re.I)
+_H_NBO_START = re.compile(r"N A T U R A L\s+A T O M I C\s+O R B I T A L")
 _H_MAYER = re.compile(r"^\s*(?:MBS )?Atomic Valencies and Mayer Atomic Bond Orders:")
+
+
+def _total_density_hits(lines, hits):
+    """
+    Of the line numbers `hits` inside NBO output, keep those in the
+    total-density part of their NBO run.
+
+    For an open shell, NBO prints every block three times: for the total
+    density, then under an 'Alpha spin orbitals' banner, then under a 'Beta
+    spin orbitals' banner. A block belongs to a spin part when one of those
+    banners lies between it and the start of its NBO run. Closed-shell output
+    has no banners, so every hit is kept. Falls back to all hits if none
+    qualifies.
+    """
+    keep = []
+    for h in hits:
+        spin = False
+        for k in range(h, -1, -1):
+            if _H_NBO_START.search(lines[k]):
+                break
+            if _H_NBO_SPIN.search(lines[k]):
+                spin = True
+                break
+        if not spin:
+            keep.append(h)
+    return keep or list(hits)
 
 
 def _text(text_or_path):
@@ -74,10 +102,16 @@ def pauling_from_xyz(path, bonds=None, scale=1.25, **kw):
 # ---------------------------------------------------------------------------
 # Wiberg (NBO, from Gaussian output)
 # ---------------------------------------------------------------------------
-def wiberg_from_gaussian(text_or_path, occurrence=-1):
+def wiberg_from_gaussian(text_or_path, occurrence=-1, total=True):
     """
     Wiberg bond index matrix in the NAO basis, as printed by NBO (Gaussian
     `Pop=NBO`). Returns (matrix with zero diagonal, labels) or (None, None).
+
+    An open-shell output holds three matrices per NBO run: total density,
+    alpha spin and beta spin. With `total=True` (default) only the
+    total-density matrices are counted, and `occurrence` picks among them
+    (-1: the last job of the file). `total=False` counts every matrix as
+    printed, so occurrence=-1 is then the beta-spin matrix of the last job.
 
     Format: header line, blank, 'Atom  1  2 ...' column header, dashes, then
     rows ' 1. C   0.0000  1.2345 ...', in blocks of nine columns.
@@ -86,6 +120,8 @@ def wiberg_from_gaussian(text_or_path, occurrence=-1):
     hits = [i for i, ln in enumerate(lines) if _H_WIBERG.search(ln)]
     if not hits:
         return None, None
+    if total:
+        hits = _total_density_hits(lines, hits)
     entries, labels, cols, started = {}, {}, [], False
     row_re = re.compile(r"^\s*(\d+)\.\s+([A-Z][a-z]?)\s+(.*)$")
     for ln in lines[hits[occurrence] + 1:]:

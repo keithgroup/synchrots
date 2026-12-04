@@ -24,13 +24,15 @@ Usage (CLI):
   python3 pauling_bo.py molecule.xyz --scale 1.3
   python3 pauling_bo.py molecule.xyz --bonds bonds.txt
 
-!! VERIFY BEFORE MANUSCRIPT USE !!
-The radii below are entered from memory of the cited papers. A student must
-check every value against:
+Radii (H, C, N, O, F, S, Cl, Br), in Angstrom:
   r1: Pyykko & Atsumi, Chem. Eur. J. 2009, 15, 186   (single-bond radii)
   r2: Pyykko & Atsumi, Chem. Eur. J. 2009, 15, 12770 (double-bond radii)
   r3: Pyykko, Riedel, Patzschke, Chem. Eur. J. 2005, 11, 3511 (triple-bond radii)
-and correct as needed. The SI table for the paper is built from the same values.
+The S, Cl and Br rows are the Pyykko values supplied by B. Zulueta, the same
+ones the bond-order campaign uses.
+
+The readers raise ValueError on a bad file or an element without radii, so a
+calling script can skip that structure and continue.
 """
 
 import argparse
@@ -49,6 +51,9 @@ RADII = {
     "N": (0.71, 0.60, 0.54),
     "O": (0.63, 0.57, 0.53),
     "F": (0.64, 0.59, 0.53),
+    "S": (1.03, 0.94, 0.95),
+    "Cl": (0.99, 0.95, 0.93),
+    "Br": (1.14, 1.09, 1.10),
 }
 
 B_FALLBACK = 0.30  # Angstrom; Pauling 1947, used when no multiple-bond anchor exists
@@ -60,16 +65,17 @@ def read_xyz(path):
     try:
         natoms = int(lines[0].split()[0])
     except (ValueError, IndexError):
-        sys.exit(f"ERROR: first line of {path} must be the atom count.")
+        raise ValueError(f"first line of {path} must be the atom count") from None
     atom_lines = lines[2 : 2 + natoms]
     if len(atom_lines) < natoms:
-        sys.exit(f"ERROR: {path} declares {natoms} atoms but has {len(atom_lines)}.")
+        raise ValueError(f"{path} declares {natoms} atoms but has {len(atom_lines)}")
     symbols, coords = [], []
     for ln in atom_lines:
         parts = ln.split()
         sym = parts[0].capitalize()
         if sym not in RADII:
-            sys.exit(f"ERROR: element '{sym}' not in parameter table (CHNOF only).")
+            raise ValueError(f"{path}: element '{sym}' not in the radii table "
+                             f"({', '.join(RADII)})")
         symbols.append(sym)
         coords.append(tuple(float(x) for x in parts[1:4]))
     return symbols, coords
@@ -116,7 +122,7 @@ def read_bonds_file(path, natoms):
             continue
         i, j = (int(x) for x in ln.split()[:2])
         if not (1 <= i <= natoms and 1 <= j <= natoms):
-            sys.exit(f"ERROR: bond '{ln.strip()}' out of range 1..{natoms}.")
+            raise ValueError(f"{path}: bond '{ln.strip()}' out of range 1..{natoms}")
         bonds.append((min(i, j) - 1, max(i, j) - 1))
     return sorted(set(bonds))
 
@@ -150,7 +156,8 @@ def bond_order_matrix(symbols, coords, bonds=None, scale=1.25, full=False,
     symbols = [str(s).capitalize() for s in symbols]
     unknown = sorted({s for s in symbols if s not in RADII})
     if unknown:
-        raise ValueError(f"element(s) {unknown} not in the radii table (CHNOF only)")
+        raise ValueError(f"element(s) {unknown} not in the radii table "
+                         f"({', '.join(RADII)})")
     coords = [tuple(float(x) for x in c) for c in coords]
 
     n = len(symbols)
@@ -193,9 +200,9 @@ def split_valence(M):
     return val, BO
 
 
-def main():
+def _main():
     ap = argparse.ArgumentParser(description="Pauling bond-order matrix from XYZ.")
-    ap.add_argument("xyz", help="input .xyz file (CHNOF elements)")
+    ap.add_argument("xyz", help="input .xyz file (H, C, N, O, F, S, Cl, Br)")
     ap.add_argument("--scale", type=float, default=1.25,
                     help="bond-detection cutoff factor (default 1.25)")
     ap.add_argument("--bonds", default=None,
@@ -244,6 +251,13 @@ def main():
             fh.write(lab + "," + ",".join(f"{bo[i][j]:.6f}" for j in range(len(labels))) + "\n")
     print(f"\nmatrix written to {out}")
 
+
+
+def main():
+    try:
+        _main()
+    except ValueError as e:
+        sys.exit(f"ERROR: {e}")
 
 if __name__ == "__main__":
     main()

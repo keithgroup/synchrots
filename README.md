@@ -104,11 +104,13 @@ The bond orders can come from any of these, chosen with `--kind` (detected when 
 |---|---|---|
 | `minpop` | MinPop reports | $`\sigma`$/$`\pi`$/$`\delta`$/$`\phi`$ matrices, charges, geometry, SCF energy |
 | `gaussian` | Gaussian output with MBS populations | charges, geometry, SCF energy |
-| `nao` | Gaussian output with NBO (Wiberg indices in the NAO basis) | natural charges, geometry, SCF energy |
+| `nao` | Gaussian output with NBO (Wiberg indices in the NAO basis; for an open shell, the total-density matrix and charges) | natural charges, geometry, SCF energy |
 | `mayer` | Gaussian output with the Mayer bond-order block (give `--kind mayer`) | geometry, SCF energy |
 | `pauling` | `.xyz` geometries; bond orders from the distances | geometry |
 | `reaxff` | LAMMPS `fix reaxff/bonds` files (give `--kind reaxff`; add `--xyz` for the 3D view) | none |
 | `matrix` | saved matrices (`.npy`, `.csv`, `.json`, ...), for IAO [13] or any other scheme | none; `--charges` and `--xyz` add them |
+
+**No bond orders in the files.** With `--kind auto` (the default), if any input file holds a geometry but no MinPop report, MBS section or NBO Wiberg matrix, the report uses Pauling bond orders from the geometries for every point, so that all points share one definition. The page and the command say so. Pauling bond orders follow distances only (H, C, N, O, F, S, Cl, Br). An explicit `--kind` still stops with an error when its block is missing.
 
 Only MinPop reports carry the symmetry decomposition, so the $`\sigma`$/$`\pi`$ switches and the multiple-bond lines by class appear for them alone. Everything else on the page works for every kind.
 
@@ -379,7 +381,7 @@ The three files of a reaction must have the same atoms in the same order. Synchr
 
 | Bond order | Reader | Input |
 |---|---|---|
-| Pauling [9], $`n = \exp[(D_{1} - D)/b]`$ | `pauling_from_xyz(path)` (built in, `synchrots.pauling`) | `.xyz` geometry |
+| Pauling [9], $`n = \exp[(D_{1} - D)/b]`$ | `pauling_from_xyz(path)` (built in, `synchrots.pauling`) | `.xyz` geometry (H, C, N, O, F, S, Cl, Br) |
 | Wiberg [10] (NBO, NAO basis [12]) | `wiberg_from_gaussian(path_or_text)` | Gaussian output with `Pop=NBO` |
 | Mayer [11] | `mayer_from_gaussian(path_or_text)` | Gaussian output with `Pop=(Full) IOp(6/27=122)` |
 | ReaxFF [14] | `reaxff_from_lammps(path)` | LAMMPS `fix reaxff/bonds` file (last frame by default) |
@@ -423,7 +425,7 @@ These readers return bond orders directly; only MBS condensed populations are do
 | Function | Does |
 |---|---|
 | `pauling_from_xyz(path, bonds=None, scale=1.25)` | `(matrix, labels)`; bonded pairs detected from covalent radii or given. |
-| `wiberg_from_gaussian(text_or_path, occurrence=-1)` | `(matrix, labels)` from the NBO Wiberg block, or `(None, None)`. |
+| `wiberg_from_gaussian(text_or_path, occurrence=-1, total=True)` | `(matrix, labels)` from the NBO Wiberg block, or `(None, None)`. An open-shell output prints three matrices per job (total density, alpha spin, beta spin); by default only the total-density ones count, and `total=False` counts every matrix as printed. |
 | `mayer_from_gaussian(text_or_path, occurrence=-1)` | `(matrix, valencies)`; the block's diagonal is the atomic valency. |
 | `reaxff_from_lammps(path, natoms=None, frame=-1)` | `(matrix, types)` from a LAMMPS bonds file. |
 | `load_matrix(path, key=None, index=None)` | Square matrix from npy/npz/csv/txt/json/h5; diagonal zeroed, symmetrized. |
@@ -497,7 +499,7 @@ examples/
   data/                       sn2_{R,TS,P}.log (synthetic), minpop/, vinylidene/ (with nts_analysis.txt),
                               energetics/ (example_energetics_eV.csv, illustrative numbers)
 tests/
-  test_synchrots.py               41 tests: parsing, identities, synthetic cases, vinylidene verdicts
+  test_synchrots.py               45 tests: parsing, identities, synthetic cases, vinylidene verdicts
 ```
 
 ```bash
@@ -521,7 +523,7 @@ The code is open source under the MIT license: use it, change it and build on it
   author  = {Mhatre, Chinmay V. and Zulueta, Barbaro and Keith, John A.},
   title   = {{SynchroTS}: Transition-State Progress and Synchronicity from Bond Orders},
   year    = {2026},
-  version = {0.14.0},
+  version = {0.14.2},
   url     = {https://github.com/keithgroup/synchrots}
 }
 ```
