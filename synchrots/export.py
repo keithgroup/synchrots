@@ -339,6 +339,8 @@ def _figures(D):
 # ---------------------------------------------------------------------------
 # text shared by the PDF and the Markdown page
 # ---------------------------------------------------------------------------
+_BONDS = ("Imbalanced transition state: the channels agree, but individual bonds are at different progress "
+          "(per-bond spread above the tolerance), so a single early-or-late label does not describe every bond.")
 _VERDICT = {"imbalanced": "Imbalanced transition state: the bonding changes are not in step, so a single early-or-late "
                           "label (Hammond's postulate) cannot describe it.",
             "balanced": "Balanced transition state: every channel is at about the same progress, so one position "
@@ -445,7 +447,10 @@ def write_markdown(D, path, html_name=None):
     for name, fwd, rev in _key_rows(D):
         sg = name.startswith("asyn")
         L.append(f"| {tex(name)} | {_f(fwd, sign=sg)} | {_f(rev, sign=sg)} |")
-    L += ["", _VERDICT.get(D["summary"].get("verdict"), ""), ""]
+    Sm = D["summary"]
+    bonds = Sm.get("reason") == "bonds" or (Sm.get("reason") is None and Sm.get("verdict") == "imbalanced"
+                                            and (Sm.get("range") or 0) <= 0.1)
+    L += ["", _BONDS if bonds else _VERDICT.get(Sm.get("verdict"), ""), ""]
     for w in D.get("warnings") or []:
         L += [f"> **Check:** {w}", ""]
     L += [img("structures", "Reactant, transition state and product"),
@@ -495,7 +500,8 @@ def write_xyz(D, path):
 
 
 def write_csv(D, stem):
-    """Three tables: '<stem>_path.csv', '<stem>_bond_orders.csv' and, with charges, '<stem>_charges.csv'."""
+    """Tables: '<stem>_path.csv', '<stem>_summary.csv' (one row: the key numbers, the verdict and its
+    reason), '<stem>_bond_orders.csv' and, with charges, '<stem>_charges.csv'."""
     stem = str(stem)
     F = D["frames"]
     names = [(f.get("tag") or f["name"]) for f in F]
@@ -509,6 +515,19 @@ def write_csv(D, stem):
             w.writerow([k + 1, names[k], role] + [("" if f.get(x) is None else f"{f[x]:.6g}") for x in
                                                   ("n", "nf", "nb", "ns", "np", "E", "E2")])
     done.append(stem + "_path.csv")
+    S = D["summary"]
+    reason = S.get("reason") or ("bonds" if S.get("verdict") == "imbalanced" and (S.get("range") or 0) <= 0.1
+                                 else "channels" if S.get("verdict") == "imbalanced" else "")
+    with open(stem + "_summary.csv", "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["title", "n_TS", "n_form", "n_break", "asynchronicity", "n_sigma", "n_pi", "range", "spread",
+                    "verdict", "reason"])
+        ch = S.get("channels") or {}
+        w.writerow([D["title"]] + [("" if x is None else f"{x:.6g}") for x in
+                                   (S.get("n_ts"), S.get("n_forming_own"), S.get("n_breaking_own"),
+                                    S.get("asynchronicity"), ch.get("sigma"), ch.get("pi"), S.get("range"),
+                                    S.get("spread"))] + [S.get("verdict") or "", reason])
+    done.append(stem + "_summary.csv")
     pairs = _pairs(D)
     with open(stem + "_bond_orders.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)

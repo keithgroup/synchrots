@@ -328,10 +328,18 @@ def hammond_bond_order(im, tol=0.10):
       violation    lower bound on how far Hammond is broken for at least one
                    channel: the postulate can hold for at most one position,
                    and the channel farthest from it is off by >= range / 2
-      verdict      'synchronous' (range <= tol): n_TS is a well-defined
-                   Hammond position, the postulate can hold;
-                   'imbalanced' otherwise: no single position exists, the
-                   postulate is violated for every channel but at most one
+      verdict      'synchronous' (range <= tol and per-bond spread <= tol):
+                   n_TS is a well-defined Hammond position, the postulate
+                   can hold;
+                   'imbalanced' otherwise. With range > tol no single
+                   position exists and the postulate is violated for every
+                   channel but at most one. With range <= tol but spread >
+                   tol the channels agree and individual bonds do not
+      reason       why the verdict is 'imbalanced': 'channels' (range > tol,
+                   the channels disagree) or 'bonds' (range <= tol but
+                   spread > tol: the channels agree, individual bonds do
+                   not); None for a synchronous verdict
+      tol          the tolerance used
       early / late the channel with the smallest / largest progress
       spread       the per-bond weighted spread from imbalance()
 
@@ -343,13 +351,14 @@ def hammond_bond_order(im, tol=0.10):
     chan = {k: v for k, v in chan.items() if np.isfinite(v)}
     if not chan:
         return {"channels": {}, "range": np.nan, "violation": np.nan,
-                "verdict": "undetermined", "early": None, "late": None,
+                "verdict": "undetermined", "reason": None, "tol": tol, "early": None, "late": None,
                 "spread": im["spread"], "n_ts": im["n_ts"]}
     lo, hi = min(chan, key=chan.get), max(chan, key=chan.get)
     rng = chan[hi] - chan[lo]
     verdict = "synchronous" if rng <= tol and im["spread"] <= tol else "imbalanced"
+    reason = None if verdict == "synchronous" else "channels" if rng > tol else "bonds"
     return {"channels": chan, "range": float(rng), "violation": float(rng / 2.0),
-            "verdict": verdict, "early": lo, "late": hi,
+            "verdict": verdict, "reason": reason, "tol": tol, "early": lo, "late": hi,
             "spread": im["spread"], "n_ts": im["n_ts"]}
 
 
@@ -370,6 +379,13 @@ def imbalance_report(res, tol=0.10):
     if hb["verdict"] == "synchronous":
         lines.append(f"Hammond              : synchronous; n_TS = {im['n_ts']:.2f} is a single "
                      f"transition-state position and the postulate can hold.")
+    elif hb.get("reason", "channels") == "bonds" and im["leading"] and im["lagging"]:
+        # the channels agree; the imbalance is between individual bonds
+        i, j, r, _ = im["leading"]; k, l, r2, _ = im["lagging"]
+        lines.append(f"Hammond              : imbalanced; the channels agree (they span {hb['range']:.2f}) "
+                     f"but the bonds do not: per-bond spread {im['spread']:.2f}, from {lab[k]}-{lab[l]} at "
+                     f"{r2:.2f} to {lab[i]}-{lab[j]} at {r:.2f}. n_TS = {im['n_ts']:.2f} is their weighted "
+                     f"mean, not a position that every bond shares.")
     elif hb["verdict"] == "imbalanced":
         lines.append(f"Hammond              : imbalanced; channels span {hb['range']:.2f} "
                      f"({hb['early']} {hb['channels'][hb['early']]:.2f} to {hb['late']} "
@@ -422,7 +438,9 @@ def class_summary(res, labels=None):
         asyn = (f"{im['asynchronicity']:+.3f}" if np.isfinite(im['asynchronicity'])
                 else "n/a (one set only)")
         print(f"asynchronicity    : {asyn}   spread {im['spread']:.3f}   "
-              f"Hammond {hb['verdict']}" + (f" (channels span {hb['range']:.2f})"
+              f"Hammond {hb['verdict']}" + (f" (channels agree within {hb['range']:.2f}; bonds differ)"
+                                            if hb.get('reason') == 'bonds' else
+                                            f" (channels span {hb['range']:.2f})"
                                             if hb['verdict'] == 'imbalanced' else ""))
         if im["leading"] and im["lagging"]:
             i, j, r1, w1 = im["leading"]; k, l, r2, w2 = im["lagging"]

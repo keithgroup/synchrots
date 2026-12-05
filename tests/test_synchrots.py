@@ -567,6 +567,9 @@ def test_export_formats(tmp_path):
     assert json_load(tmp_path / "vin.json")["summary"]["n_ts"] == d["summary"]["n_ts"]
     xyz = (tmp_path / "vin_path.xyz").read_text().splitlines()
     assert xyz[0] == "4" and "role=R" in xyz[1] and len(xyz) == 3 * 6 and "role=TS" in xyz[7]
+    srow = (tmp_path / "vin_summary.csv").read_text().splitlines()
+    assert srow[0].endswith("verdict,reason") and srow[1].endswith("imbalanced,channels")
+    assert d["summary"]["reason"] == "channels"       # vinylidene: the channels themselves disagree
     rows = (tmp_path / "vin_path.csv").read_text().splitlines()
     assert rows[0].startswith("point,name,role,n,") and abs(float(rows[2].split(",")[3]) - d["summary"]["n_ts"]) < 1e-5
     bo = (tmp_path / "vin_bond_orders.csv").read_text().splitlines()
@@ -625,3 +628,23 @@ def test_report_defaults_to_pauling_without_bond_orders(tmp_path):
     assert d["source"].startswith("Gaussian") and not any(w.startswith("Bond orders") for w in d["warnings"])
     with pytest.raises(ValueError, match="Wiberg"):
         synchrots.build_report(logs, ts=1, kind="nao")
+
+
+def test_imbalance_between_bonds_when_channels_agree():
+    """Channels at the same progress but bonds at different ones: imbalanced, and the report says why."""
+    R, P = np.zeros((8, 8)), np.zeros((8, 8))
+    T = np.zeros((8, 8))
+    for (i, j), form, r in (((0, 1), True, 0.3), ((2, 3), True, 0.7), ((4, 5), False, 0.3), ((6, 7), False, 0.7)):
+        a, b = (0.0, 1.0) if form else (1.0, 0.0)
+        for M, v in ((R, a), (P, b), (T, a + r * (b - a))):
+            M[i, j] = M[j, i] = v
+    res = synchrots.analyze_matrices(R, T, P)
+    hb = res["hammond"]
+    assert hb["range"] < 1e-9 and abs(hb["spread"] - 0.2) < 1e-9 and hb["verdict"] == "imbalanced"
+    assert hb["reason"] == "bonds" and hb["tol"] == 0.10
+    # a looser tolerance makes it synchronous, with no reason
+    from synchrots.decompose import hammond_bond_order
+    loose = hammond_bond_order(res["imbalance"], tol=0.25)
+    assert loose["verdict"] == "synchronous" and loose["reason"] is None
+    text = synchrots.imbalance_report(res)
+    assert "the channels agree" in text and "per-bond spread 0.20" in text and "No single TS position" not in text

@@ -484,7 +484,7 @@ def build_report_from_matrices(labels, points, ts=None, symbols=None, title=None
                "n_forming_own": _num(rim.get("n_forming_own")), "n_breaking_own": _num(rim.get("n_breaking_own")),
                "asynchronicity": _num(rim.get("asynchronicity")),
                "channels": {k: _num(v) for k, v in (rres["hammond"].get("channels") or {}).items()},
-               "verdict": rres["hammond"].get("verdict")}
+               "verdict": rres["hammond"].get("verdict"), "reason": rres["hammond"].get("reason")}
     has_e = all(p["energy"] is not None for p in pts)
     has_q = all(p["charges"] is not None and len(p["charges"]) == N for p in pts)
     E2 = [None] * n                                   # refined energies, where given
@@ -572,7 +572,8 @@ def build_report_from_matrices(labels, points, ts=None, symbols=None, title=None
             "w_forming": _num(b["w_forming"]), "w_breaking": _num(b["w_breaking"]),
             "n_forming_own": _num(im.get("n_forming_own")), "n_breaking_own": _num(im.get("n_breaking_own")),
             "asynchronicity": _num(im.get("asynchronicity")), "spread": _num(im.get("spread")),
-            "verdict": hm.get("verdict"), "range": _num(hm.get("range")),
+            "verdict": hm.get("verdict"), "reason": hm.get("reason"), "tol": _num(hm.get("tol")),
+            "range": _num(hm.get("range")),
             "early": hm.get("early"), "late": hm.get("late"),
             "channels": {k: _num(v) for k, v in (hm.get("channels") or {}).items()},
             "n_class": {k: _num(v) for k, v in (res["classes"]["n_class"].items() if res.get("classes") else [])},
@@ -932,7 +933,8 @@ $("subtitle").textContent=`${NA} atoms, ${NF} path points from ${D.source}. The 
  $("kpis").innerHTML=k.map(x=>`<div class="kpi"><b>${x[0]}</b><span>${x[1]}</span></div>`).join("");
  const v=$("verdict"),im=S.verdict==="imbalanced";v.classList.add(im?"im":"sy");
  const lead=D.bonds.filter(b=>b.ratio!=null).sort((a,b)=>b.ratio-a.ratio);
- let s=im?`<b>Imbalanced transition state.</b> The bonding changes are not in step: the ${NAME[S.late]||S.late} channel is ${pct(S.channels[S.late])} done while the ${NAME[S.early]||S.early} channel is ${pct(S.channels[S.early])} done. A single early-or-late label (Hammond's postulate) cannot describe this transition state; ${NTS} = ${f2(S.n_ts)} is a weighted mean of channels that disagree by ${f2(S.range)}.`
+ let s=im&&(S.reason?S.reason==="bonds":S.range<=0.1)&&lead.length>1?`<b>Imbalanced transition state.</b> The channels agree (they differ by ${f2(S.range)}), but the individual bonds are not in step: they are between ${pct(lead[lead.length-1].ratio)} and ${pct(lead[0].ratio)} done, a per-bond spread of ${f2(S.spread)}. ${NTS} = ${f2(S.n_ts)} is their weighted mean, not a position that every bond shares, so a single early-or-late label (Hammond's postulate) does not describe every bond.`
+  :im?`<b>Imbalanced transition state.</b> The bonding changes are not in step: the ${NAME[S.late]||S.late} channel is ${pct(S.channels[S.late])} done while the ${NAME[S.early]||S.early} channel is ${pct(S.channels[S.early])} done. A single early-or-late label (Hammond's postulate) cannot describe this transition state; ${NTS} = ${f2(S.n_ts)} is a weighted mean of channels that disagree by ${f2(S.range)}.`
   :`<b>Synchronous transition state.</b> All bonding channels are at about the same fraction of their change (they differ by ${f2(S.range)}), so ${NTS} = ${f2(S.n_ts)} is a meaningful single position: ${S.n_ts<0.4?"early (reactant-like)":S.n_ts>0.6?"late (product-like)":"central"}.`;
  if(lead.length>1)s+=` Leading bond: ${lead[0].label} (${pct(lead[0].ratio)}). Lagging bond: ${lead[lead.length-1].label} (${pct(lead[lead.length-1].ratio)}).`;
  v.innerHTML=s;

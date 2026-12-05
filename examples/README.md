@@ -8,6 +8,10 @@
 
 Run from the repository root, e.g. `python examples/run_vinylidene_example.py`.
 
+## Reports
+
+`reports/` holds seven finished reports as HTML (interactive; download and open in a browser), PDF and Markdown (both shown by GitHub): vinylidene → acetylene, the Cope rearrangements of 1,5-hexadiene and its 2,5-dicyano and 1,3,4,6-tetracyano derivatives, and the Diels–Alder reactions of butadiene with ethylene and of isoprene with maleic anhydride (endo and exo). All use MinPop bond orders from the STO-3G projection of ROHF/cc-pVTZ. The main README, section 3d, lists their numbers.
+
 To analyze your own reaction: produce MinPop reports for R, TS and P with the same atom order and `-symmetry` (for the class analysis), then
 
 ```python

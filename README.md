@@ -19,6 +19,7 @@ writes one self-contained, interactive HTML page: the pathway in 3D, the bond or
 3. [Quick start](#3-quick-start)
 3b. [The interactive report](#3b-the-interactive-report)
 3c. [Other formats: PDF, Markdown, XYZ, CSV, JSON](#3c-other-formats-pdf-markdown-xyz-csv-json)
+3d. [Example reports](#3d-example-reports)
 4. [Reading the output](#4-reading-the-output) (for everyone)
 5. [Concepts and definitions](#5-concepts-and-definitions) (for specialists)
 6. [When is Hammond's postulate flagged?](#6-when-is-hammonds-postulate-flagged)
@@ -179,7 +180,7 @@ synchrots-export reaction.html --formats pdf,md,xyz
 | `pdf` | `reaction.pdf` | The report page itself, printed by a headless Chrome, Chromium, Edge or Brave with the default print layout. GitHub shows it in the browser. |
 | `md` | `reaction.md`, `reaction_files/*.png` | A Markdown page with the same content. GitHub renders it, mathematics included. |
 | `xyz` | `reaction_path.xyz` | The path as one multi-structure XYZ file. The comment lines carry the point name, $`n`$ and $`\Delta E`$. Opens as an animation in Avogadro, VMD, Jmol, PyMOL, ChimeraX and ASE. |
-| `csv` | `reaction_path.csv`, `reaction_bond_orders.csv`, `reaction_charges.csv` | Progress and energy at each point, the bond order of every atom pair at each point with its weight and share, and the charges. For pandas, Excel or a plotting program. |
+| `csv` | `reaction_path.csv`, `reaction_summary.csv`, `reaction_bond_orders.csv`, `reaction_charges.csv` | Progress and energy at each point, one row with the key numbers, the verdict and its reason, the bond order of every atom pair at each point with its weight and share, and the charges. For pandas, Excel or a plotting program. |
 | `json` | `reaction.json` | Everything the report holds. For scripts. |
 
 **A PDF you set up yourself.** Every report page has a "Print / save as PDF" button. The PDF shows the page as you left it: the bonds you track, the rotation, zoom and labels of the 3D view, and the diagram modes. "Print layout" next to the button chooses the sections to include, the structure pictures (reactant, transition state and product; every path point; or the point on screen), portrait or landscape, one or two columns, and a note under the title. Click the title to edit it. Controls and the playback bar do not print, and the diagrams stay vector graphics. In the browser's print dialog choose "Save as PDF".
@@ -190,11 +191,33 @@ synchrots-export reaction.html --formats pdf,md,xyz
 
 The Markdown figures show the tracked bonds (`--track`, or the same default as the page). For more than 12 atoms the structure pictures show the atoms within 4 Å of the tracked bonds. `md` needs matplotlib: `pip install "synchrots[export]"`. `pdf` needs a Chrome-family browser on the machine; set `SYNCHROTS_BROWSER` to its path if it is not found. `--pdf-options landscape,two,all,table` (with `synchrots-export`) chooses landscape pages, two columns, a picture of every path point, and the bond table. From Python: `synchrots.export_report(html, "reaction", formats="all")`.
 
-The folder `examples/reports/` holds each example in HTML, PDF and Markdown, for instance [vinylidene_pbe.md](examples/reports/vinylidene_pbe.md). To see a report page itself online, turn on GitHub Pages for the repository and open the HTML file there.
+The folder `examples/reports/` holds each example report in HTML, PDF and Markdown (next section). To see a report page itself online, turn on GitHub Pages for the repository and open the HTML file there.
+
+## 3d. Example reports
+
+`examples/reports/` holds seven reports. All use MinPop bond orders from the STO-3G projection of an ROHF/cc-pVTZ wave function. The Cope and Diels–Alder reports follow 13-point reaction paths at r2SCAN-3c geometries, with r2SCAN-3c energies in the energy layer. The vinylidene report uses the reactant, transition state and product at ωB97M-V geometries, with ωB97M-V/def2-TZVP energies. "page" is the Markdown version, which GitHub renders; download the HTML file and open it in a browser for the interactive report.
+
+| Reaction | Report | Atoms | Points | $`n_{\mathrm{TS}}`$ | $`n_{\mathrm{form}}`$ | $`n_{\mathrm{break}}`$ | $`n_{\mathrm{break}}-n_{\mathrm{form}}`$ | $`n_{\sigma}`$ | $`n_{\pi}`$ | spread | imbalance from | $`\Delta E^{\ddagger}_{\mathrm{f}}`$ | $`\Delta E_{\mathrm{rxn}}`$ | $`\alpha`$ |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|
+| Vinylidene → acetylene (1,2-H shift) | [page](examples/reports/vinylidene_wb97mv_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/vinylidene_wb97mv_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/vinylidene_wb97mv_rohf_cc-pVTZ_minpop_sto3g.html) | 4 | 3 | 0.55 | 0.40 | 0.83 | +0.43 | 0.64 | 0.34 | 0.24 | channels | 3.1 | −41.8 | 0.21 |
+| Cope rearrangement of 1,5-hexadiene | [page](examples/reports/cope_parent_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/cope_parent_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/cope_parent_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.html) | 16 | 13 | 0.50 | 0.44 | 0.56 | +0.12 | 0.50 | 0.50 | 0.09 | channels | 28.6 | 0.0 | 0.50 |
+| Cope rearrangement, 2,5-dicyano-1,5-hexadiene | [page](examples/reports/cope_25diCN_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/cope_25diCN_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/cope_25diCN_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.html) | 18 | 13 | 0.65 | 0.65 | 0.65 | +0.01 | 0.66 | 0.64 | 0.11 | bonds | 19.0 | 0.0 | 0.50 |
+| Cope rearrangement, 1,3,4,6-tetracyano-1,5-hexadiene | [page](examples/reports/cope_1346tetraCN_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/cope_1346tetraCN_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/cope_1346tetraCN_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.html) | 20 | 13 | 0.49 | 0.36 | 0.62 | +0.25 | 0.50 | 0.48 | 0.28 | channels | 21.4 | −0.7 | 0.50 |
+| Diels–Alder, butadiene + ethylene | [page](examples/reports/da_butadiene_ethylene_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/da_butadiene_ethylene_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/da_butadiene_ethylene_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.html) | 16 | 13 | 0.21 | 0.18 | 0.26 | +0.08 | 0.16 | 0.29 | 0.07 | channels | 13.7 | −42.9 | 0.33 |
+| Diels–Alder, isoprene + maleic anhydride, endo | [page](examples/reports/da_isoprene_MA_endo_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/da_isoprene_MA_endo_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/da_isoprene_MA_endo_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.html) | 22 | 13 | 0.20 | 0.17 | 0.27 | +0.09 | 0.16 | 0.29 | 0.08 | channels | 8.1 | −43.1 | 0.28 |
+| Diels–Alder, isoprene + maleic anhydride, exo | [page](examples/reports/da_isoprene_MA_exo_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/da_isoprene_MA_exo_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/da_isoprene_MA_exo_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.html) | 22 | 13 | 0.21 | 0.18 | 0.27 | +0.09 | 0.17 | 0.30 | 0.08 | channels | 9.3 | −42.7 | 0.30 |
+
+Energies are in kcal/mol. All seven come out imbalanced at the default tolerance of 0.10. "Imbalance from" is the `reason` field: `channels` when the channels disagree, `bonds` when the channels agree and individual bonds do not.
+
+- **Vinylidene.** The channels span 0.49: the migrating hydrogen is 83 % detached while the C–C $`\pi`$ bond is 34 % formed.
+- **Diels–Alder reactions.** Early transition states ($`n_{\mathrm{TS}}`$ of 0.20 to 0.21, $`\alpha`$ of 0.28 to 0.33). The $`\pi`$ system (0.29 to 0.30) runs ahead of the $`\sigma`$ system (0.16 to 0.17), a range of 0.13. Endo and exo differ by 0.01 in every channel.
+- **Cope rearrangement of 1,5-hexadiene.** A central transition state (0.50) with the breaking bonds (0.56) ahead of the forming bonds (0.44).
+- **2,5-Dicyano.** A later transition state (0.65). The channels agree within 0.02, but the bonds do not: they are between 53 % and 74 % done, a per-bond spread of 0.11.
+- **1,3,4,6-Tetracyano.** The most asynchronous Cope case: breaking 0.62 against forming 0.36. The C5–C8 bond is 83 % broken while the C3–C12 bond is 15 % formed.
 
 ## 4. Reading the output
 
-`summary(res)` for vinylidene → acetylene (PBE/6-31G*, STO-3G projection, `examples/data/vinylidene/`):
+`summary(res)` for vinylidene → acetylene, from the small example data set (PBE/6-31G*, STO-3G projection, `examples/data/vinylidene/`):
 
 ```
 n_TS             : 0.5153
@@ -310,11 +333,12 @@ Hammond's postulate [4], stated in bond orders, says the transition state has on
 **The test.** `imbalance()` measures the own progress of several channels: the forming set, the breaking set, and each symmetry class when MinPop class matrices are present. `hammond_bond_order()` takes their range (largest minus smallest) and the per-bond spread.
 
 - **`range` $`\leq`$ `tol` and `spread` $`\leq`$ `tol`** (default `tol = 0.10`): verdict **synchronous**. The channels agree, $`n_{\mathrm{TS}}`$ is a single transition-state position, and the postulate can hold. The test cannot confirm that it does hold, because that would need the energies; it says nothing contradicts it.
-- **Otherwise**: verdict **imbalanced**. The channels sit at different positions, so no single transition-state position exists. The postulate can be satisfied by at most one channel (the one the energy happens to follow), and every other channel is off by at least half of `range`. That lower bound is reported as `violation`. The early and late channels are named.
+- **`range` $`>`$ `tol`**: verdict **imbalanced**. The channels sit at different positions, so no single transition-state position exists. The postulate can be satisfied by at most one channel (the one the energy happens to follow), and every other channel is off by at least half of `range`. That lower bound is reported as `violation`. The early and late channels are named.
+- **`range` $`\leq`$ `tol` but `spread` $`>`$ `tol`**: verdict **imbalanced** as well. The channels agree, and the imbalance is between individual bonds inside them. The report says so and gives the least and most advanced bond. The result carries this as `reason`: `"channels"` for the case above, `"bonds"` for this one, and `None` for a synchronous verdict, so a script can sort reactions by it. The 2,5-dicyano Cope rearrangement in `examples/reports/` is such a case (range 0.02, spread 0.11).
 
 **What the flag means and does not mean.** An imbalanced verdict is a statement about the bond orders alone: the reaction coordinate is not one coordinate but several, moving at different rates (Bernasconi's principle of nonperfect synchronization [8]). It does not identify which channel controls the energy, and it does not claim that the energetic Hammond relation (early TS for exothermic, late for endothermic) fails for that channel. It says that if someone computes a position from the energetics, that position can agree with at most one of the channels, and $`n_{\mathrm{TS}}`$, being their weighted mean, is not itself a position.
 
-**Vinylidene as the worked case.** The channels span 0.51 ($`\pi`$ 0.30, forming 0.37, $`\sigma`$ 0.61, breaking 0.81). The migrating hydrogen is 81 % detached from one carbon and 37 % attached to the other, while the C–C $`\pi`$ bond that becomes the triple bond is 30 % formed. Whichever of these the energy tracks, the others are at least 0.26 away. $`n_{\mathrm{TS}} = 0.52`$ averages them and reads "halfway", which describes none of the coordinates. Both ROHF and PBE references give the same verdict with the same numbers to 0.02.
+**Vinylidene as the worked case.** In the example report (ROHF/cc-pVTZ, STO-3G projection, ωB97M-V geometries) the channels span 0.49 ($`\pi`$ 0.34, forming 0.40, $`\sigma`$ 0.64, breaking 0.83). The migrating hydrogen is 83 % detached from one carbon and 51 % attached to the other, while the C–C $`\pi`$ bond that becomes the triple bond is 34 % formed. Whichever of these the energy tracks, the others are at least 0.24 away. $`n_{\mathrm{TS}} = 0.55`$ averages them and reads "halfway", which describes none of the coordinates. The small PBE/6-31G* and ROHF/6-31G* data sets in `examples/data/vinylidene/` give the same verdict (range 0.51, $`n_{\mathrm{TS}} = 0.52`$).
 
 **Choosing `tol`.** 0.10 is a reasonable default: MinPop bond orders are reproducible to about 0.01 across references and basis sets, and bond-order progress ratios of two bonds in a synchronous reaction (an SN2 at carbon, for instance) typically agree to a few hundredths. Lower it for very clean systems, raise it for noisy ones; the `range` and `spread` values are reported so the verdict can be re-read at any threshold.
 
@@ -364,7 +388,7 @@ piv = synchrots.alpha_pivot(df)                                                 
 
 or from the shell, `synchrots-leffler example_energetics_eV.csv -o alpha.csv --pivot alpha_by_method.csv` (`-m METHOD` to select, `-d reverse`, `--keep-flagged`). Rows flagged `TS_NOT_MAX` are dropped by default. For the reverse direction the reaction energy changes sign and the reverse barrier is used; the intrinsic barrier is the same and $`\alpha_{\mathrm{r}} = 1 - \alpha_{\mathrm{f}}`$, which the tests check. The reverse barrier is $`\Delta E^{\ddagger}_{\mathrm{r}} = \Delta E^{\ddagger}_{\mathrm{f}} - \Delta E`$, so it differs from the forward one unless the reaction is thermoneutral.
 
-For vinylidene with PBE energies: $`\Delta E = -43.6`$, $`\Delta E^{\ddagger} = 2.3`$ and $`\Delta E^{\ddagger}_{0} = 17.1`$ kcal/mol, and $`\alpha = 0.18`$. $`n_{\mathrm{TS}} = 0.52`$ is later than $`\alpha`$ by 0.33; of the channels, $`\pi`$ (0.30) is closest to $`\alpha`$ and the breaking set (0.81) farthest. So the energy follows the C–C $`\pi`$ coordinate and the hydrogen shift carries the deviation, which is what the bond-order flag suspected but could not decide. With ROHF energies (barrier 15.7) $`\alpha = 0.36`$ and the same ordering holds.
+For the vinylidene example report (ωB97M-V/def2-TZVP energies): $`\Delta E = -41.8`$, $`\Delta E^{\ddagger} = 3.1`$ and $`\Delta E^{\ddagger}_{0} = 17.8`$ kcal/mol, and $`\alpha = 0.21`$. $`n_{\mathrm{TS}} = 0.55`$ is later than $`\alpha`$ by 0.34; of the channels, $`\pi`$ (0.34) is closest to $`\alpha`$ and the breaking set (0.83) farthest. So the energy follows the C–C $`\pi`$ coordinate and the hydrogen shift carries the deviation, which is what the bond-order flag suspected but could not decide. For the three Cope rearrangements, which are thermoneutral or nearly so, $`\alpha = 0.50`$; $`n_{\mathrm{TS}}`$ agrees with it for the parent (0.50) and the tetracyano case (0.49) and is later for the 2,5-dicyano case (0.65).
 
 Two cautions. The relation assumes the Marcus parabolic model; for reactions with $`\Delta E^{\ddagger}`$ close to zero or $`|\Delta E|`$ near $`4 \Delta E^{\ddagger}_{0}`$ the root is sensitive to the energies. And $`\alpha`$ from a single reaction is a model estimate; the classical Leffler $`\alpha`$ is the slope $`d\Delta E^{\ddagger}/d\Delta E`$ over a reaction series, which the dataset form of `alpha_table` makes easy to fit as a check.
 
@@ -393,7 +417,7 @@ res = synchrots.analyze_matrices(R, T, P, labels)      # or synchrots.analyze_fi
 synchrots.summary(res)
 ```
 
-These readers return bond orders directly; only MBS condensed populations are doubled (`factor=2`). On vinylidene, Pauling bond orders give $`n_{\mathrm{TS}} = 0.54`$ with a channel range of only 0.12: a distance-based bond order places the C–C bond 42 % of the way from double to triple and cannot see that the $`\pi`$ population is at 17 %, so the imbalance that MinPop resolves is largely invisible to it (`examples/run_vinylidene_example.py` prints both).
+These readers return bond orders directly; only MBS condensed populations are doubled (`factor=2`). On vinylidene (the PBE/6-31G* example data), Pauling bond orders give $`n_{\mathrm{TS}} = 0.54`$ with a channel range of only 0.12: a distance-based bond order places the C–C bond 42 % of the way from double to triple and cannot see that the $`\pi`$ population is at 17 %, so the imbalance that MinPop resolves is largely invisible to it (`examples/run_vinylidene_example.py` prints both).
 
 ---
 
@@ -456,7 +480,7 @@ Releases before 0.14.0 spelled four functions `analyse_...`. Those names still w
 | `analyze_by_class(cls_R, cls_TS, cls_P)` | Each class as a reaction of its own: `{cls: {'bonding', 'anti', 'imbalance', 'hammond'}}`. Classes with no product change are skipped. |
 | `class_summary(res)` | Print the per-class analysis. |
 | `imbalance(BO_R, BO_TS, BO_P, cls=None, min_weight=1e-2)` | `spread`, `ratio`, `weight`, `n_forming_own`, `n_breaking_own`, `asynchronicity`, `leading`, `lagging`, `bonds`, `class_own`. |
-| `hammond_bond_order(im, tol=0.10)` | `channels`, `range`, `violation` (= range/2), `verdict` (`synchronous` / `imbalanced`), `early`, `late`. |
+| `hammond_bond_order(im, tol=0.10)` | `channels`, `range`, `violation` (= range/2), `verdict` (`synchronous` / `imbalanced`), `reason` (`channels` / `bonds` / `None`), `tol`, `early`, `late`. |
 | `imbalance_report(res)` | Text report of imbalance and the Hammond test. |
 | `antibonding(BO_R, BO_TS, BO_P, n_ts=None, zero_tol=2e-2, min_anti=2e-2, w_frac=1e-2)` | `a_excess`, per-pair `excess`, `m_R/m_TS/m_P`, `a_R/a_TS/a_P`, `crossing`, `crossed_early`, `classes`, `patterns`, `a_progress`. |
 | `antibonding_table(res, BO_R, BO_TS, BO_P, labels, min_abs=1e-4)` | Per-pair antibonding DataFrame; `excess` sums to `a_excess`. |
@@ -498,8 +522,10 @@ examples/
   run_vinylidene_example.py   vinylidene -> acetylene, ROHF and PBE: the full analysis
   data/                       sn2_{R,TS,P}.log (synthetic), minpop/, vinylidene/ (with nts_analysis.txt),
                               energetics/ (example_energetics_eV.csv, illustrative numbers)
+  reports/                    seven example reports (vinylidene, three Cope rearrangements, three
+                              Diels-Alder reactions) as HTML, PDF and Markdown
 tests/
-  test_synchrots.py               45 tests: parsing, identities, synthetic cases, vinylidene verdicts
+  test_synchrots.py               46 tests: parsing, identities, synthetic cases, vinylidene verdicts
 ```
 
 ```bash
@@ -523,7 +549,7 @@ The code is open source under the MIT license: use it, change it and build on it
   author  = {Mhatre, Chinmay V. and Zulueta, Barbaro and Keith, John A.},
   title   = {{SynchroTS}: Transition-State Progress and Synchronicity from Bond Orders},
   year    = {2026},
-  version = {0.14.2},
+  version = {0.15.1},
   url     = {https://github.com/keithgroup/synchrots}
 }
 ```
