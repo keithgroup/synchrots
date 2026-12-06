@@ -648,3 +648,51 @@ def test_imbalance_between_bonds_when_channels_agree():
     assert loose["verdict"] == "synchronous" and loose["reason"] is None
     text = synchrots.imbalance_report(res)
     assert "the channels agree" in text and "per-bond spread 0.20" in text and "No single TS position" not in text
+
+
+def test_natural_charges_closed_shell_rohf_half_density():
+    """Gaussian ROHF on a closed shell: NBO sees the alpha density only."""
+    from synchrots.report import _natural_charges
+    nbo = """ N A T U R A L   A T O M I C   O R B I T A L   A N D
+ Computed number of electrons   15.00000000 does not match expected value of    30.
+
+ Summary of Natural Population Analysis:
+
+                                       Natural Population
+                Natural  -----------------------------------------------
+    Atom  No    Charge         Core      Valence    Rydberg      Total
+ -----------------------------------------------------------------------
+      F    1    4.35233      0.99995     3.64067    0.00704     4.64767
+      C    2    3.14767      0.99834     1.83968    0.01432     2.85233
+      F    3    4.35233      0.99995     3.64067    0.00704     4.64767
+      C    4    3.14767      0.99834     1.83968    0.01432     2.85233
+ =======================================================================
+   * Total *   15.00000      3.99658    10.96071    0.04271    15.00000
+"""
+    q = _natural_charges(nbo)
+    assert np.allclose(q, [-0.29534, 0.29534, -0.29534, 0.29534])
+    assert abs(q.sum()) < 1e-6
+    # the same table without the warning is read as printed
+    plain = nbo.replace("does not match", "matches")
+    assert np.allclose(_natural_charges(plain)[:2], [4.35233, 3.14767])
+
+
+def test_wiberg_closed_shell_rohf_half_density_times_four():
+    head = (" N A T U R A L   A T O M I C   O R B I T A L   A N D\n"
+            " Computed number of electrons   15.00000000 does not match expected value of    30.\n\n")
+    block = (" Wiberg bond index matrix in the NAO basis:\n\n"
+             "     Atom    1       2       3       4\n"
+             "     ---- ------  ------  ------  ------\n"
+             "   1.  F  0.0000  0.0265  0.0015  0.2380\n"
+             "   2.  C  0.0265  0.0000  0.2380  0.6984\n"
+             "   3.  F  0.0015  0.2380  0.0000  0.0265\n"
+             "   4.  C  0.2380  0.6984  0.0265  0.0000\n\n\n"
+             " Wiberg bond index, Totals by atom:\n")
+    M, lab = synchrots.wiberg_from_gaussian(head + block)
+    assert lab == ["F1", "C2", "F3", "C4"]
+    assert np.isclose(M[1, 3], 4 * 0.6984) and np.isclose(M[0, 3], 4 * 0.2380)
+    M, _ = synchrots.wiberg_from_gaussian(head + block, occurrence=0, total=False)
+    assert np.isclose(M[1, 3], 4 * 0.6984)
+    # without the warning the matrix is returned as printed
+    M, _ = synchrots.wiberg_from_gaussian(head.replace("does not match", "matches") + block)
+    assert np.isclose(M[1, 3], 0.6984)

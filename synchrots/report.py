@@ -84,18 +84,24 @@ def _mbs_charges(text):
 def _natural_charges(text):
     """Natural charges from the last total-density NBO 'Summary of Natural
     Population Analysis' (an open shell prints alpha- and beta-spin summaries
-    after it, whose 'charges' are half-populations)."""
-    from .sources import _total_density_hits
+    after it, whose 'charges' are half-populations).
+
+    A closed-shell ROHF run in Gaussian gives NBO the alpha density only, so
+    the printed charge is Z minus half the population. The true charge is
+    then the printed charge minus the printed total population."""
+    from .sources import _nbo_half_density, _total_density_hits
     lines = text.splitlines()
     hits = [i for i, ln in enumerate(lines) if "Summary of Natural Population Analysis" in ln]
     if not hits:
         return None
     hits = _total_density_hits(lines, hits)
+    half = _nbo_half_density(lines, hits[-1])
     q = []
     for ln in lines[hits[-1] + 1:]:
-        m = re.match(r"^\s*([A-Z][a-z]?)\s+(\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)", ln)
+        m = re.match(r"^\s*([A-Z][a-z]?)\s+(\d+)\s+(-?\d+\.\d+)((?:\s+-?\d+\.\d+)+)\s*$", ln)
         if m:
-            q.append(float(m.group(3)))
+            charge, total = float(m.group(3)), float(m.group(4).split()[-1])
+            q.append(charge - total if half else charge)
         elif q:
             break
     return np.array(q) if q else None

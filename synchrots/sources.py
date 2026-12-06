@@ -39,6 +39,32 @@ _H_NBO_START = re.compile(r"N A T U R A L\s+A T O M I C\s+O R B I T A L")
 _H_MAYER = re.compile(r"^\s*(?:MBS )?Atomic Valencies and Mayer Atomic Bond Orders:")
 
 
+_H_NBO_HALF = re.compile(r"Computed number of electrons\s+([0-9.]+)\s+does not match "
+                         r"expected value of\s+([0-9.]+)")
+
+
+def _nbo_half_density(lines, hit):
+    """
+    True when the NBO run that holds line `hit` analyzed half the electrons.
+
+    Gaussian's ROHF on a closed shell hands NBO 3.1 the alpha density only and
+    NBO prints 'Computed number of electrons N/2 does not match expected value
+    of N'. Populations in that run are half the true ones (so its 'natural
+    charges' are Z minus half the population) and Wiberg indices, quadratic in
+    the density, are one quarter.
+    """
+    start = 0
+    for k in range(hit, -1, -1):
+        if _H_NBO_START.search(lines[k]):
+            start = k
+            break
+    for ln in lines[start:hit + 1]:
+        m = _H_NBO_HALF.search(ln)
+        if m:
+            return abs(2.0 * float(m.group(1)) - float(m.group(2))) < 1e-3
+    return False
+
+
 def _total_density_hits(lines, hits):
     """
     Of the line numbers `hits` inside NBO output, keep those in the
@@ -113,6 +139,11 @@ def wiberg_from_gaussian(text_or_path, occurrence=-1, total=True):
     (-1: the last job of the file). `total=False` counts every matrix as
     printed, so occurrence=-1 is then the beta-spin matrix of the last job.
 
+    A closed-shell ROHF job in Gaussian gives NBO the alpha density only (NBO
+    prints 'Computed number of electrons N/2 does not match expected value of
+    N'). The printed matrix is then one quarter of the total-density one, and
+    the matrix returned here is multiplied by 4.
+
     Format: header line, blank, 'Atom  1  2 ...' column header, dashes, then
     rows ' 1. C   0.0000  1.2345 ...', in blocks of nine columns.
     """
@@ -122,6 +153,9 @@ def wiberg_from_gaussian(text_or_path, occurrence=-1, total=True):
         return None, None
     if total:
         hits = _total_density_hits(lines, hits)
+    # closed-shell ROHF in Gaussian: NBO saw the alpha density only, and the
+    # Wiberg index is quadratic in the density (see _nbo_half_density)
+    factor = 4.0 if _nbo_half_density(lines, hits[occurrence]) else 1.0
     entries, labels, cols, started = {}, {}, [], False
     row_re = re.compile(r"^\s*(\d+)\.\s+([A-Z][a-z]?)\s+(.*)$")
     for ln in lines[hits[occurrence] + 1:]:
@@ -156,7 +190,7 @@ def wiberg_from_gaussian(text_or_path, occurrence=-1, total=True):
     n = max(max(i, j) for i, j in entries) + 1
     M = np.zeros((n, n))
     for (i, j), v in entries.items():
-        M[i, j] = v
+        M[i, j] = factor * v
     lab = [f"{labels.get(i, 'X')}{i + 1}" for i in range(n)]
     return _zero_diag(M), lab
 

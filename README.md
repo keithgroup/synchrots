@@ -105,7 +105,7 @@ The bond orders can come from any of these, chosen with `--kind` (detected when 
 |---|---|---|
 | `minpop` | MinPop reports | $`\sigma`$/$`\pi`$/$`\delta`$/$`\phi`$ matrices, charges, geometry, SCF energy |
 | `gaussian` | Gaussian output with MBS populations | charges, geometry, SCF energy |
-| `nao` | Gaussian output with NBO (Wiberg indices in the NAO basis; for an open shell, the total-density matrix and charges) | natural charges, geometry, SCF energy |
+| `nao` | Gaussian output with NBO (Wiberg indices in the NAO basis; for an open shell, the total-density matrix and charges; for closed-shell ROHF, where NBO sees half the electrons, indices and charges are corrected) | natural charges, geometry, SCF energy |
 | `mayer` | Gaussian output with the Mayer bond-order block (give `--kind mayer`) | geometry, SCF energy |
 | `pauling` | `.xyz` geometries; bond orders from the distances | geometry |
 | `reaxff` | LAMMPS `fix reaxff/bonds` files (give `--kind reaxff`; add `--xyz` for the 3D view) | none |
@@ -449,7 +449,7 @@ These readers return bond orders directly; only MBS condensed populations are do
 | Function | Does |
 |---|---|
 | `pauling_from_xyz(path, bonds=None, scale=1.25)` | `(matrix, labels)`; bonded pairs detected from covalent radii or given. |
-| `wiberg_from_gaussian(text_or_path, occurrence=-1, total=True)` | `(matrix, labels)` from the NBO Wiberg block, or `(None, None)`. An open-shell output prints three matrices per job (total density, alpha spin, beta spin); by default only the total-density ones count, and `total=False` counts every matrix as printed. |
+| `wiberg_from_gaussian(text_or_path, occurrence=-1, total=True)` | `(matrix, labels)` from the NBO Wiberg block, or `(None, None)`. An open-shell output prints three matrices per job (total density, alpha spin, beta spin); by default only the total-density ones count, and `total=False` counts every matrix as printed. For a closed-shell ROHF job, Gaussian gives NBO the alpha density only (NBO prints "Computed number of electrons N/2 does not match expected value of N"); the printed matrix is then a quarter of the total-density one and is returned multiplied by 4. |
 | `mayer_from_gaussian(text_or_path, occurrence=-1)` | `(matrix, valencies)`; the block's diagonal is the atomic valency. |
 | `reaxff_from_lammps(path, natoms=None, frame=-1)` | `(matrix, types)` from a LAMMPS bonds file. |
 | `load_matrix(path, key=None, index=None)` | Square matrix from npy/npz/csv/txt/json/h5; diagonal zeroed, symmetrized. |
@@ -525,7 +525,7 @@ examples/
   reports/                    seven example reports (vinylidene, three Cope rearrangements, three
                               Diels-Alder reactions) as HTML, PDF and Markdown
 tests/
-  test_synchrots.py               46 tests: parsing, identities, synthetic cases, vinylidene verdicts
+  test_synchrots.py               48 tests: parsing, identities, synthetic cases, vinylidene verdicts
 ```
 
 ```bash
@@ -549,7 +549,7 @@ The code is open source under the MIT license: use it, change it and build on it
   author  = {Mhatre, Chinmay V. and Zulueta, Barbaro and Keith, John A.},
   title   = {{SynchroTS}: Transition-State Progress and Synchronicity from Bond Orders},
   year    = {2026},
-  version = {0.15.1},
+  version = {0.15.2},
   url     = {https://github.com/keithgroup/synchrots}
 }
 ```

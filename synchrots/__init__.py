@@ -57,7 +57,7 @@ from .decompose import analyse_by_class, analyse_files, analyse_matrices, analys
 from .report import build_report, build_report_from_matrices, write_report
 from .export import export_report, report_data
 
-__version__ = "0.15.1"
+__version__ = "0.15.2"
 __author__ = "Chinmay V. Mhatre, Barbaro Zulueta, John A. Keith"
 
 __all__ = [
