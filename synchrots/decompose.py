@@ -360,13 +360,45 @@ def mpv_measures(progress):
     return {"advancement": av, "asynchronicity": A, "n_bonds": n}
 
 
-def identity_check(BO_R, BO_TS, BO_P, tol=0.02, tol_n=0.03):
+def same_species(BO_R, BO_P, elements=None, tol=0.02, bond=0.25):
+    """
+    True when reactant and product are the same species with the atoms relabeled.
+
+    Two conditions. The sorted bond orders agree within tol. The bond graphs
+    (pairs with a bond order of at least `bond`) are alike after color
+    refinement: every atom starts with its element (with `elements`) and takes
+    on the colors of its neighbors, round after round, and the two structures
+    must end with the same colors. Sorted bond orders alone are not enough:
+    CH3 + C2H6 and CH4 + C2H5 hold nearly the same list of bond orders.
+    """
+    R, P = _off(BO_R), _off(BO_P)
+    n = R.shape[0]
+    iu = np.triu_indices(n, 1)
+    if np.abs(np.sort(R[iu]) - np.sort(P[iu])).max() > tol:
+        return False
+
+    def colors(B):
+        col = [str(elements[i]) if elements is not None else "" for i in range(n)]
+        nb = [[j for j in range(n) if j != i and B[i, j] >= bond] for i in range(n)]
+        for _ in range(n):
+            col = [col[i] + "(" + ",".join(sorted(col[j] for j in nb[i])) + ")" for i in range(n)]
+            ids = {c: k for k, c in enumerate(sorted(set(col)))}
+            new = [f"{str(elements[i]) if elements is not None else ''}{ids[c]}" for i, c in enumerate(col)]
+            # the ids depend on the structure, so compare the full strings of this round
+            yield sorted(col)
+            col = new
+
+    return all(a == b for a, b in zip(colors(R), colors(P)))
+
+
+def identity_check(BO_R, BO_TS, BO_P, tol=0.02, tol_n=0.03, elements=None):
     """
     Symmetry test for an identity reaction.
 
-    A reaction is taken as an identity reaction when reactant and product hold
-    the same set of bond orders (their sorted off-diagonal elements agree
-    within tol). A symmetric transition state then sits at n_TS = 0.5, and the
+    A reaction is taken as an identity reaction when reactant and product are
+    the same species with the atoms relabeled (same_species: the same sorted
+    bond orders within tol and the same bond graph, element by element when
+    `elements` is given). A symmetric transition state then sits at n_TS = 0.5, and the
     forming and breaking progress add to 1. A larger deviation means the
     structure given as the TS is not the symmetric saddle point: one of a
     mirror pair of saddle points, a path point next to the TS, or a wrong
@@ -376,8 +408,7 @@ def identity_check(BO_R, BO_TS, BO_P, tol=0.02, tol_n=0.03):
     the reaction is not an identity reaction.
     """
     R, T, P = _off(BO_R), _off(BO_TS), _off(BO_P)
-    iu = np.triu_indices(R.shape[0], 1)
-    ident = bool(np.abs(np.sort(R[iu]) - np.sort(P[iu])).max() <= tol)
+    ident = same_species(R, P, elements=elements, tol=tol)
     dT, dP = T - R, P - R
     tot = float((dP * dP).sum())
     n = float((dT * dP).sum() / tot) if tot > 0 else np.nan

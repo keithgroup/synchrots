@@ -482,7 +482,7 @@ def build_report_from_matrices(labels, points, ts=None, symbols=None, title=None
     cls = (R["classes"], T["classes"], P["classes"]) if has_cls else None
     res = analyze_matrices(R["bo"], T["bo"], P["bo"], labels=labels, cls=cls)
     b, im, hm = res["bonding"], res["imbalance"], res["hammond"]
-    ident = identity_check(R["bo"], T["bo"], P["bo"])
+    ident = identity_check(R["bo"], T["bo"], P["bo"], elements=R.get("symbols") or (list(symbols) if symbols else None))
     if ident["message"]:
         warnings.append(ident["message"])
     # the reverse reaction P -> R through the same transition state, from the same code

@@ -362,7 +362,7 @@ Moyano, Pericàs and Valentí [15] already related the average bond-index progre
 
 **Vinylidene as the worked case.** In the example report (RHF/cc-pVTZ wave function, STO-3G projection, ωB97M-V geometries) the channels span 0.49 ($`\pi`$ 0.34, forming 0.40, $`\sigma`$ 0.64, breaking 0.83). The migrating hydrogen is 83 % detached from one carbon and 51 % attached to the other, while the C–C $`\pi`$ bond that becomes the triple bond is 34 % formed. $`n_{\mathrm{TS}} = 0.55`$ averages them. The C–C bond itself is 21 % of the way from double to triple, equal to $`\alpha`$.
 
-**Identity reactions.** When reactant and product hold the same bond orders, a symmetric transition state must sit at $`n_{\mathrm{TS}} = 0.50`$ with $`n_{\mathrm{form}} + n_{\mathrm{break}} = 1`$. `identity_check()` tests this, and the report shows a warning when it fails. A failure means the structure given as the transition state is not the symmetric saddle point: one of a mirror pair of saddle points, a path point next to it, or a wrong structure.
+**Identity reactions.** When reactant and product are the same species with the atoms relabeled (the same sorted bond orders and the same bond graph, element by element), a symmetric transition state must sit at $`n_{\mathrm{TS}} = 0.50`$ with $`n_{\mathrm{form}} + n_{\mathrm{break}} = 1`$. `identity_check()` tests this, and the report shows a warning when it fails. A failure means the structure given as the transition state is not the symmetric saddle point: one of a mirror pair of saddle points, a path point next to it, or a wrong structure.
 
 **Choosing `tol`.** 0.10 is a reasonable default: MinPop bond orders are reproducible to about 0.01 across references and basis sets, and bond-order progress ratios of two bonds that move in step (an SN2 at carbon, for instance) typically agree to a few hundredths. Lower it for very clean systems, raise it for noisy ones; the `range` and `spread` values are reported so the verdict can be re-read at any threshold.
 
@@ -505,7 +505,7 @@ Releases before 0.14.0 spelled four functions `analyse_...`. Those names still w
 | `class_summary(res)` | Print the per-class analysis. |
 | `imbalance(BO_R, BO_TS, BO_P, cls=None, min_weight=1e-2)` | `spread`, `ratio`, `weight`, `n_forming_own`, `n_breaking_own`, `fb_imbalance` (also under its old name `asynchronicity`), `leading`, `lagging`, `bonds`, `class_own`, `class_form_own`, `class_break_own`, `mpv`. |
 | `mpv_measures(progress)` | The 1989 measures [15] from a list of per-bond progress values: `advancement`, `asynchronicity`, `n_bonds`. |
-| `identity_check(BO_R, BO_TS, BO_P, tol=0.02, tol_n=0.03)` | `identity`, `n_ts`, `sum`, `ok`, `message`: is an identity reaction's transition state symmetric? |
+| `identity_check(BO_R, BO_TS, BO_P, tol=0.02, tol_n=0.03, elements=None)` | `identity`, `n_ts`, `sum`, `ok`, `message`: is an identity reaction's transition state symmetric? |
 | `hammond_bond_order(im, tol=0.10)` (alias `balance_test`) | The balance test: `channels`, `range`, `half_range` (= range/2; also under its old name `violation`), `verdict` (`balanced` / `imbalanced`; `balanced` was `synchronous` before 0.16), `reason` (`channels` / `bonds` / `None`), `tol`, `early`, `late`. |
 | `imbalance_report(res)` | Text report of the imbalance and the balance test. |
 | `antibonding(BO_R, BO_TS, BO_P, n_ts=None, zero_tol=2e-2, min_anti=2e-2, w_frac=1e-2)` | `a_excess`, per-pair `excess`, `m_R/m_TS/m_P`, `a_R/a_TS/a_P`, `crossing`, `crossed_early`, `classes`, `patterns`, `a_progress`. |
@@ -551,7 +551,7 @@ examples/
   reports/                    seven example reports (vinylidene, three Cope rearrangements, three
                               Diels-Alder reactions) as HTML, PDF and Markdown
 tests/
-  test_synchrots.py               54 tests: parsing, identities, synthetic cases, vinylidene verdicts
+  test_synchrots.py               55 tests: parsing, identities, synthetic cases, vinylidene verdicts
 ```
 
 ```bash
@@ -575,7 +575,7 @@ The code is open source under the MIT license: use it, change it and build on it
   author  = {Mhatre, Chinmay V. and Zulueta, Barbaro and Keith, John A.},
   title   = {{SynchroTS}: Transition-State Progress and Synchronicity from Bond Orders},
   year    = {2026},
-  version = {0.16.2},
+  version = {0.16.3},
   url     = {https://github.com/keithgroup/synchrots}
 }
 ```

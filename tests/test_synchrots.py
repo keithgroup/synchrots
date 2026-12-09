@@ -741,7 +741,7 @@ def test_identity_check_flags_an_asymmetric_ts():
     assert synchrots.identity_check(R, T, P)["ok"] is None
     # the report carries the message as a warning
     pts = [{"bo": M} for M in _identity_triple(0.74, 0.41)]
-    d = _report_data(synchrots.build_report_from_matrices(["A1", "B2", "C3"], pts))
+    d = _report_data(synchrots.build_report_from_matrices(["Cl1", "C2", "Cl3"], pts))
     assert any("not symmetric" in w for w in d["warnings"])
     assert d["summary"]["identity"] == {"is": True, "ok": False, "sum": pytest.approx(1.33)}
 
@@ -808,3 +808,28 @@ def test_spread_does_not_jump_when_a_small_change_rounds_to_zero():
     full = res["imbalance"]["spread"]
     old = synchrots.build_report([VIN / "pbe_R.out", VIN / "pbe_TS.out", VIN / "pbe_P.out"])
     assert abs(_report_data(synchrots.rebuild_report(old))["summary"]["spread"] - full) < 1e-4
+
+
+def test_identity_needs_the_same_species_not_only_the_same_bond_orders():
+    """CH3 + C2H6 -> CH4 + C2H5 holds nearly the same sorted bond orders on both sides and is not an identity reaction."""
+    el = ["C", "H", "H", "H", "H", "C", "H", "H", "C", "H", "H", "H"]      # C1 H2-4 | H5 | C6 H7-8 | C9 H10-12
+    def mat(pairs):
+        M = np.zeros((12, 12))
+        for i, j in pairs:
+            M[i, j] = M[j, i] = 0.98
+        return M
+    common = [(0, 1), (0, 2), (0, 3), (5, 6), (5, 7), (5, 8), (8, 9), (8, 10), (8, 11)]
+    R, P = mat(common + [(4, 5)]), mat(common + [(4, 0)])
+    T = 0.5 * (R + P); T[4, 5] = T[5, 4] = 0.7; T[4, 0] = T[0, 4] = 0.2
+    assert not synchrots.same_species(R, P, elements=el)
+    assert synchrots.identity_check(R, T, P, elements=el)["identity"] is False
+    # Cl- + CH3Cl -> ClCH3 + Cl-: an identity reaction; Cl- + CH3Br is not, though the graphs match without elements
+    def sn2(x, y):
+        el = [x, "C", "H", "H", "H", y]
+        R = np.zeros((6, 6)); P = np.zeros((6, 6))
+        for M, a in ((R, 5), (P, 0)):
+            for i, j in ((1, 2), (1, 3), (1, 4), (1, a)):
+                M[i, j] = M[j, i] = 0.95
+        return R, P, el
+    R, P, el = sn2("Cl", "Cl"); assert synchrots.same_species(R, P, elements=el)
+    R, P, el = sn2("Cl", "Br"); assert not synchrots.same_species(R, P, elements=el)
