@@ -21,7 +21,7 @@ Hammond-Leffler test: not passed. n_TS = 0.65 is later than the Leffler alpha = 
 
 Measures of Moyano, Pericàs and Valentí (1989) over the 6 bonds with a weight of at least 1%: degree of advancement 0.64, absolute asynchronicity 0.09.
 
-> **Check:** Identity reaction (reactant and product hold the same bond orders), but the transition state is not symmetric: n_TS = 0.65 where 0.50 is expected, and forming plus breaking progress = 1.30 where 1.00 is expected. Check that the structure labelled TS is the saddle point and that the path runs through it.
+> **Check:** Identity reaction (reactant and product are the same species), but the transition state is not symmetric: n_TS = 0.65 where 0.50 is expected, and forming plus breaking progress = 1.30 where 1.00 is expected. Check that the structure labelled TS is the saddle point and that the path runs through it.
 
 ![Reactant, transition state and product](cope_25diCN_r2scan3c_rohf_cc-pVTZ_minpop_sto3g_files/structures.png)
 

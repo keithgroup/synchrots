@@ -422,7 +422,7 @@ def identity_check(BO_R, BO_TS, BO_P, tol=0.02, tol_n=0.03, elements=None):
         return {"identity": False, "n_ts": n, "sum": total, "ok": None, "message": None}
     ok = abs(n - 0.5) <= tol_n and (not np.isfinite(total) or abs(total - 1.0) <= 2 * tol_n)
     msg = None if ok else (
-        f"Identity reaction (reactant and product hold the same bond orders), but the transition "
+        f"Identity reaction (reactant and product are the same species), but the transition "
         f"state is not symmetric: n_TS = {n:.2f} where 0.50 is expected, and forming plus breaking "
         f"progress = {total:.2f} where 1.00 is expected. Check that the structure labelled TS is the "
         f"saddle point and that the path runs through it.")

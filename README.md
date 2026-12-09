@@ -198,24 +198,25 @@ The folder `examples/reports/` holds each example report in HTML, PDF and Markdo
 
 ## 3d. Example reports
 
-`examples/reports/` holds seven reports. All use MinPop bond orders from the STO-3G minimal-basis projection of an RHF/cc-pVTZ wave function. The molecules are closed shell; the file names keep `rohf`, the name of the program option that was run. The Cope and Diels–Alder reports follow 13-point reaction paths at r2SCAN-3c geometries, with r2SCAN-3c energies in the energy layer. The vinylidene report uses the reactant, transition state and product at ωB97M-V geometries, with ωB97M-V/def2-TZVP energies. "page" is the Markdown version, which GitHub renders; download the HTML file and open it in a browser for the interactive report.
+`examples/reports/` holds eight reports. All use MinPop bond orders from the STO-3G minimal-basis projection of an RHF/cc-pVTZ wave function. The molecules are closed shell; the file names keep `rohf`, the name of the program option that was run. The Cope and Diels–Alder reports follow 13-point reaction paths at r2SCAN-3c geometries, with r2SCAN-3c energies in the energy layer. The vinylidene report and the second 2,5-dicyano report use the reactant, transition state and product at ωB97M-V geometries, with ωB97M-V/def2-TZVP energies. "page" is the Markdown version, which GitHub renders; download the HTML file and open it in a browser for the interactive report.
 
 | Reaction | Report | Atoms | Points | $`n_{\mathrm{TS}}`$ | $`n_{\mathrm{form}}`$ | $`n_{\mathrm{break}}`$ | $`n_{\mathrm{break}}-n_{\mathrm{form}}`$ | $`n_{\sigma}`$ | $`n_{\pi}`$ | spread | imbalance from | $`\Delta E^{\ddagger}_{\mathrm{f}}`$ | $`\Delta E_{\mathrm{rxn}}`$ | $`\alpha`$ | Hammond–Leffler |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|---|
 | Vinylidene → acetylene (1,2-H shift) | [page](examples/reports/vinylidene_wb97mv_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/vinylidene_wb97mv_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/vinylidene_wb97mv_rohf_cc-pVTZ_minpop_sto3g.html) | 4 | 3 | 0.55 | 0.40 | 0.83 | +0.43 | 0.64 | 0.34 | 0.24 | channels | 3.1 | −41.8 | 0.21 | no (later by 0.34) |
 | Cope rearrangement of 1,5-hexadiene | [page](examples/reports/cope_parent_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/cope_parent_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/cope_parent_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.html) | 16 | 13 | 0.50 | 0.44 | 0.56 | +0.12 | 0.50 | 0.50 | 0.09 | channels | 28.6 | 0.0 | 0.50 | passed |
 | Cope rearrangement, 2,5-dicyano-1,5-hexadiene | [page](examples/reports/cope_25diCN_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/cope_25diCN_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/cope_25diCN_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.html) | 18 | 13 | 0.65 | 0.65 | 0.65 | +0.01 | 0.66 | 0.64 | 0.11 | bonds | 19.0 | 0.0 | 0.50 | see note |
+| Cope rearrangement, 2,5-dicyano-1,5-hexadiene, ωB97M-V geometries | [page](examples/reports/cope_25diCN_wb97mv_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/cope_25diCN_wb97mv_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/cope_25diCN_wb97mv_rohf_cc-pVTZ_minpop_sto3g.html) | 18 | 3 | 0.50 | 0.48 | 0.52 | +0.04 | 0.50 | 0.50 | 0.07 | balanced | 31.6 | 0.0 | 0.50 | passed |
 | Cope rearrangement, 1,3,4,6-tetracyano-1,5-hexadiene | [page](examples/reports/cope_1346tetraCN_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/cope_1346tetraCN_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/cope_1346tetraCN_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.html) | 20 | 13 | 0.49 | 0.36 | 0.62 | +0.25 | 0.50 | 0.48 | 0.28 | channels | 21.4 | −0.7 | 0.50 | passed |
 | Diels–Alder, butadiene + ethylene | [page](examples/reports/da_butadiene_ethylene_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/da_butadiene_ethylene_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/da_butadiene_ethylene_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.html) | 16 | 13 | 0.21 | 0.18 | 0.26 | +0.08 | 0.16 | 0.29 | 0.07 | channels | 13.7 | −42.9 | 0.33 | no (earlier by 0.12) |
 | Diels–Alder, isoprene + maleic anhydride, endo | [page](examples/reports/da_isoprene_MA_endo_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/da_isoprene_MA_endo_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/da_isoprene_MA_endo_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.html) | 22 | 13 | 0.20 | 0.17 | 0.27 | +0.09 | 0.16 | 0.29 | 0.08 | channels | 8.1 | −43.1 | 0.28 | passed |
 | Diels–Alder, isoprene + maleic anhydride, exo | [page](examples/reports/da_isoprene_MA_exo_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/da_isoprene_MA_exo_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/da_isoprene_MA_exo_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.html) | 22 | 13 | 0.21 | 0.18 | 0.27 | +0.09 | 0.17 | 0.30 | 0.08 | channels | 9.3 | −42.7 | 0.30 | passed |
 
-Energies are in kcal/mol. All seven come out imbalanced at the default tolerance of 0.10. Hammond–Leffler is the separate energy test of §6: passed when $`n_{\mathrm{TS}}`$ is within 0.10 of $`\alpha`$. Four imbalanced transition states pass it, which is why the two statements are reported apart. "Imbalance from" is the `reason` field: `channels` when the channels disagree, `bonds` when the channels agree and individual bonds do not.
+Energies are in kcal/mol. Seven come out imbalanced at the default tolerance of 0.10; the 2,5-dicyano Cope rearrangement at ωB97M-V geometries is balanced. Hammond–Leffler is the separate energy test of §6: passed when $`n_{\mathrm{TS}}`$ is within 0.10 of $`\alpha`$. Four imbalanced transition states pass it, which is why the two statements are reported apart. "Imbalance from" is the `reason` field: `channels` when the channels disagree, `bonds` when the channels agree and individual bonds do not.
 
 - **Vinylidene.** The channels span 0.49: the migrating hydrogen is 83 % detached while the C–C $`\pi`$ bond is 34 % formed.
 - **Diels–Alder reactions.** Early transition states ($`n_{\mathrm{TS}}`$ of 0.20 to 0.21, $`\alpha`$ of 0.28 to 0.33). The $`\pi`$ system (0.29 to 0.30) runs ahead of the $`\sigma`$ system (0.16 to 0.17), a range of 0.13. Endo and exo differ by 0.01 in every channel.
 - **Cope rearrangement of 1,5-hexadiene.** A central transition state (0.50) with the breaking bonds (0.56) ahead of the forming bonds (0.44).
-- **2,5-Dicyano (under review).** This is an identity reaction, so a symmetric transition state must give $`n_{\mathrm{TS}} = 0.50`$ and $`n_{\mathrm{form}} + n_{\mathrm{break}} = 1`$. The r2SCAN-3c structure labelled TS gives 0.65 and 1.30: its two partial $`\sigma`$ bonds are unequal (1.67 and 1.86 Å). The report shows the identity-reaction warning. Treat its numbers as a path point next to the saddle, not as the transition state, until the structure is checked.
+- **2,5-Dicyano (under review).** This is an identity reaction, so a symmetric transition state must give $`n_{\mathrm{TS}} = 0.50`$ and $`n_{\mathrm{form}} + n_{\mathrm{break}} = 1`$. The r2SCAN-3c structure labelled TS gives 0.65 and 1.30: its two partial $`\sigma`$ bonds are unequal (1.67 and 1.86 Å). The report shows the identity-reaction warning. Treat its numbers as a path point next to the saddle, not as the transition state, until the structure is checked. The ωB97M-V structure of the same reaction is symmetric (both partial $`\sigma`$ bonds 1.83 Å): its report gives $`n_{\mathrm{TS}} = 0.50`$ and $`n_{\mathrm{form}} + n_{\mathrm{break}} = 1.00`$, a balanced transition state, with no warning. The two reports side by side show what the identity test catches.
 - **1,3,4,6-Tetracyano.** The most imbalanced Cope case: breaking 0.62 against forming 0.36. The C5–C8 bond is 83 % broken while the C3–C12 bond is 15 % formed.
 
 ## 4. Reading the output
@@ -548,8 +549,9 @@ examples/
   run_vinylidene_example.py   vinylidene -> acetylene, ROHF and PBE: the full analysis
   data/                       sn2_{R,TS,P}.log (synthetic), minpop/, vinylidene/ (with nts_analysis.txt),
                               energetics/ (example_energetics_eV.csv, illustrative numbers)
-  reports/                    seven example reports (vinylidene, three Cope rearrangements, three
-                              Diels-Alder reactions) as HTML, PDF and Markdown
+  reports/                    eight example reports (vinylidene, three Cope rearrangements, one of
+                              them at two geometry levels, three Diels-Alder reactions) as HTML,
+                              PDF and Markdown
 tests/
   test_synchrots.py               55 tests: parsing, identities, synthetic cases, vinylidene verdicts
 ```
@@ -575,7 +577,7 @@ The code is open source under the MIT license: use it, change it and build on it
   author  = {Mhatre, Chinmay V. and Zulueta, Barbaro and Keith, John A.},
   title   = {{SynchroTS}: Transition-State Progress and Synchronicity from Bond Orders},
   year    = {2026},
-  version = {0.16.3},
+  version = {0.16.4},
   url     = {https://github.com/keithgroup/synchrots}
 }
 ```
