@@ -134,15 +134,16 @@ def test_mixed_sources_rejected():
 
 
 # ---------------------------------------------------------------------------
-# imbalance and Hammond
+# imbalance and the balance test
 # ---------------------------------------------------------------------------
-def test_imbalance_zero_for_synchronous():
+def test_imbalance_zero_when_bonds_are_in_step():
     R = np.array([[0, 1.0, 0.2], [1.0, 0, 0.5], [0.2, 0.5, 0]])
     P = np.array([[0, 0.2, 1.0], [0.2, 0, 0.1], [1.0, 0.1, 0]])
     T = R + 0.37 * (P - R)
     im = synchrots.imbalance(R, T, P)
     assert np.isclose(im["n_ts"], 0.37) and im["spread"] < 1e-12
-    assert np.isclose(im["asynchronicity"], 0.0)
+    assert np.isclose(im["fb_imbalance"], 0.0)
+    assert im["asynchronicity"] == im["fb_imbalance"]      # the name used before 0.16 still works
 
 
 def test_hammond_bond_order_verdicts():
@@ -150,17 +151,19 @@ def test_hammond_bond_order_verdicts():
     P = np.array([[0, 0.2, 1.0], [0.2, 0, 0.1], [1.0, 0.1, 0]])
     T = R + 0.4 * (P - R)
     hb = synchrots.hammond_bond_order(synchrots.imbalance(R, T, P))
-    assert hb["verdict"] == "synchronous" and hb["range"] < 1e-12
+    assert hb["verdict"] == "balanced" and hb["range"] < 1e-12
+    assert synchrots.balance_test is synchrots.hammond_bond_order
     # make the forming bond lag: progress 0.1 on it, 0.4 elsewhere
     T2 = T.copy(); T2[0, 2] = T2[2, 0] = R[0, 2] + 0.1 * (P[0, 2] - R[0, 2])
     hb2 = synchrots.hammond_bond_order(synchrots.imbalance(R, T2, P))
-    assert hb2["verdict"] == "imbalanced" and hb2["violation"] > 0.1
+    assert hb2["verdict"] == "imbalanced" and hb2["half_range"] > 0.1
+    assert hb2["violation"] == hb2["half_range"]
 
 
 def test_minpop_imbalance_report(mp_result):
     assert mp_result["imbalance"] is not None and mp_result["hammond"] is not None
     txt = synchrots.imbalance_report(mp_result)
-    assert "Hammond" in txt and "spread" in txt
+    assert "balance" in txt and "spread" in txt
 
 
 VIN = DATA / "vinylidene"
@@ -170,9 +173,12 @@ def test_vinylidene_imbalanced():
     res = synchrots.analyze_reaction(VIN / "pbe_R.out", VIN / "pbe_TS.out", VIN / "pbe_P.out")
     h, im = res["hammond"], res["imbalance"]
     assert h["verdict"] == "imbalanced" and h["violation"] > 0.2
-    assert im["asynchronicity"] > 0.3          # H-bond breaking far ahead of forming
+    assert im["fb_imbalance"] > 0.3            # H-bond breaking far ahead of forming
     assert h["early"] == "pi" and h["late"] == "breaking"
-    assert "No single TS position" in synchrots.imbalance_report(res)
+    text = synchrots.imbalance_report(res)
+    # balance and Hammond are separate statements: imbalance alone never says "violated"
+    assert "balance              : imbalanced" in text and "violated" not in text
+    assert "Hammond-Leffler      : not tested here" in text
 
 
 def test_class_analysis_matches_own_progress():
@@ -376,7 +382,8 @@ def test_report_numbers_equal_the_analysis():
     d = _report_data(html)
     s = d["summary"]
     assert abs(s["n_ts"] - res["bonding"]["n_ts"]) < 1e-12
-    assert abs(s["asynchronicity"] - res["imbalance"]["asynchronicity"]) < 1e-12
+    assert abs(s["fb_imbalance"] - res["imbalance"]["fb_imbalance"]) < 1e-12
+    assert s["asynchronicity"] == s["fb_imbalance"]
     assert s["verdict"] == res["hammond"]["verdict"]
     tab = synchrots.bond_table(res["bonding"], res["labels"], min_weight=1e-2)
     assert [b["label"].replace("\u2013", "-") for b in d["bonds"]] == list(tab["bond"])
@@ -481,7 +488,7 @@ def test_report_reverse_direction():
     assert abs(r["n_ts"] - (1 - s["n_ts"])) < 1e-12
     assert abs(r["n_forming_own"] - (1 - s["n_breaking_own"])) < 1e-12
     assert abs(r["n_breaking_own"] - (1 - s["n_forming_own"])) < 1e-12
-    assert abs(r["asynchronicity"] - s["asynchronicity"]) < 1e-12
+    assert abs(r["fb_imbalance"] - s["fb_imbalance"]) < 1e-12
     assert abs(r["channels"]["sigma"] - (1 - s["channels"]["sigma"])) < 1e-12
     # the same numbers from the files given in the reverse order
     back = _report_data(synchrots.build_report(files[::-1]))["summary"]
@@ -568,7 +575,8 @@ def test_export_formats(tmp_path):
     xyz = (tmp_path / "vin_path.xyz").read_text().splitlines()
     assert xyz[0] == "4" and "role=R" in xyz[1] and len(xyz) == 3 * 6 and "role=TS" in xyz[7]
     srow = (tmp_path / "vin_summary.csv").read_text().splitlines()
-    assert srow[0].endswith("verdict,reason") and srow[1].endswith("imbalanced,channels")
+    assert ",fb_imbalance," in srow[0] and srow[0].endswith("verdict,reason,mpv_advancement,mpv_asynchronicity,mpv_bonds")
+    assert ",imbalanced,channels," in srow[1] and srow[1].endswith(",3")
     assert d["summary"]["reason"] == "channels"       # vinylidene: the channels themselves disagree
     rows = (tmp_path / "vin_path.csv").read_text().splitlines()
     assert rows[0].startswith("point,name,role,n,") and abs(float(rows[2].split(",")[3]) - d["summary"]["n_ts"]) < 1e-5
@@ -642,12 +650,12 @@ def test_imbalance_between_bonds_when_channels_agree():
     hb = res["hammond"]
     assert hb["range"] < 1e-9 and abs(hb["spread"] - 0.2) < 1e-9 and hb["verdict"] == "imbalanced"
     assert hb["reason"] == "bonds" and hb["tol"] == 0.10
-    # a looser tolerance makes it synchronous, with no reason
+    # a looser tolerance makes it balanced, with no reason
     from synchrots.decompose import hammond_bond_order
     loose = hammond_bond_order(res["imbalance"], tol=0.25)
-    assert loose["verdict"] == "synchronous" and loose["reason"] is None
+    assert loose["verdict"] == "balanced" and loose["reason"] is None
     text = synchrots.imbalance_report(res)
-    assert "the channels agree" in text and "per-bond spread 0.20" in text and "No single TS position" not in text
+    assert "the channels agree" in text and "per-bond spread 0.20" in text and "channels span" not in text
 
 
 def test_natural_charges_closed_shell_rohf_half_density():
@@ -696,3 +704,107 @@ def test_wiberg_closed_shell_rohf_half_density_times_four():
     # without the warning the matrix is returned as printed
     M, _ = synchrots.wiberg_from_gaussian(head.replace("does not match", "matches") + block)
     assert np.isclose(M[1, 3], 0.6984)
+
+
+# ---------------------------------------------------------------------------
+# 0.16: the 1989 measures, the identity test, the sigma pair, rebuilt reports
+# ---------------------------------------------------------------------------
+def test_mpv_measures_vinylidene_values():
+    """Moyano, Pericas and Valenti (1989): plain average and absolute asynchronicity."""
+    m = synchrots.mpv_measures([0.83, 0.51, 0.21])
+    assert abs(m["advancement"] - 0.5167) < 1e-4 and abs(m["asynchronicity"] - 0.3032) < 1e-4
+    assert m["n_bonds"] == 3
+    assert synchrots.mpv_measures([0.4, 0.4, 0.4])["asynchronicity"] < 1e-12
+    assert np.isnan(synchrots.mpv_measures([0.4])["asynchronicity"])
+
+
+def _identity_triple(t_form, t_break):
+    """A-B breaks while B-C forms; R and P hold the same bond orders."""
+    R = np.zeros((3, 3)); P = np.zeros((3, 3)); T = np.zeros((3, 3))
+    R[0, 1] = R[1, 0] = 1.0
+    P[1, 2] = P[2, 1] = 1.0
+    T[0, 1] = T[1, 0] = t_break
+    T[1, 2] = T[2, 1] = t_form
+    return R, T, P
+
+
+def test_identity_check_flags_an_asymmetric_ts():
+    ok = synchrots.identity_check(*_identity_triple(0.45, 0.45))
+    assert ok["identity"] and ok["ok"] and ok["message"] is None
+    assert abs(ok["n_ts"] - 0.5) < 1e-12 and abs(ok["sum"] - 1.0) < 1e-12
+    bad = synchrots.identity_check(*_identity_triple(0.74, 0.41))     # 74% formed, 59% broken
+    assert bad["identity"] and bad["ok"] is False
+    assert "not symmetric" in bad["message"] and "1.33" in bad["message"]
+    # not an identity reaction: no verdict
+    R, T, P = _identity_triple(0.3, 0.6)
+    P[1, 2] = P[2, 1] = 2.0
+    assert synchrots.identity_check(R, T, P)["ok"] is None
+    # the report carries the message as a warning
+    pts = [{"bo": M} for M in _identity_triple(0.74, 0.41)]
+    d = _report_data(synchrots.build_report_from_matrices(["A1", "B2", "C3"], pts))
+    assert any("not symmetric" in w for w in d["warnings"])
+    assert d["summary"]["identity"] == {"is": True, "ok": False, "sum": pytest.approx(1.33)}
+
+
+def test_sigma_pair_and_path_length_in_the_report():
+    files = sorted((DATA / "minpop").glob("*.out")) if (DATA / "minpop").is_dir() else []
+    res = synchrots.analyze_reaction(VIN / "pbe_R.out", VIN / "pbe_TS.out", VIN / "pbe_P.out")
+    im = res["imbalance"]
+    assert set(im["class_form_own"]) == set(im["class_own"])
+    # the sigma pair is the C-H shift: old bond more broken than the new one is formed
+    assert im["class_break_own"]["sigma"] > im["class_form_own"]["sigma"] > 0
+    d = _report_data(synchrots.build_report([VIN / "pbe_R.out", VIN / "pbe_TS.out", VIN / "pbe_P.out"]))
+    S = d["summary"]
+    assert abs(S["sigma_pair"]["breaking"] - im["class_break_own"]["sigma"]) < 1e-9
+    # vinylidene forms pi bonding and breaks none: the pi pair has one side only, so no pi map is offered
+    assert S["pi_pair"]["forming"] is not None and S["pi_pair"]["breaking"] is None
+    assert d["frames"][1]["pf"] is not None and d["frames"][1]["pb"] is None
+    assert abs(S["mpv"]["advancement"] - im["mpv"]["advancement"]) < 1e-9 and S["mpv"]["n_bonds"] == 3
+    assert d["frames"][1]["s"] is None                 # three points: no path length
+    # a longer path gets a path-length coordinate from 0 to 1
+    lab = ["A1", "B2", "C3"]
+    R, _, P = _identity_triple(0.5, 0.5)
+    pts = []
+    for k, x in enumerate((0.0, 0.1, 0.5, 0.9, 1.0)):
+        xyz = np.array([[0.0, 0, 0], [1.0 + x, 0, 0], [3.0, 0, 0]])
+        pts.append({"bo": R + x * (P - R), "xyz": xyz})
+    d = _report_data(synchrots.build_report_from_matrices(lab, pts, ts=2))
+    s = [f["s"] for f in d["frames"]]
+    assert s[0] == 0.0 and abs(s[-1] - 1.0) < 1e-9 and all(b > a for a, b in zip(s, s[1:]))
+    assert abs(s[1] - 0.1) < 1e-3 and abs(s[2] - 0.5) < 1e-3
+
+
+def test_report_text_separates_balance_from_hammond():
+    html = synchrots.build_report([VIN / "pbe_R.out", VIN / "pbe_TS.out", VIN / "pbe_P.out"])
+    page = html.split("const D =")[0] + html.split("</script>")[-1] if "const D =" in html else html
+    assert "postulate is violated" not in html and "cannot describe this transition state" not in html
+    assert "Hammond–Leffler test" in html and "Balanced transition state." in html
+    assert "Moyano, Pericàs and Valentí (1989)" in html
+    assert "forming–breaking imbalance" in html and ">asynchronicity" not in html
+
+
+def test_rebuild_report_gives_the_same_numbers():
+    files = [VIN / "pbe_R.out", VIN / "pbe_TS.out", VIN / "pbe_P.out"]
+    old = synchrots.build_report(files, title="vinylidene")
+    new = synchrots.rebuild_report(old)
+    a, b = _report_data(old)["summary"], _report_data(new)["summary"]
+    for k in ("n_ts", "n_forming_own", "n_breaking_own", "fb_imbalance", "spread", "range"):
+        assert abs(a[k] - b[k]) < 2e-4, k
+    assert a["verdict"] == b["verdict"] and _report_data(new)["title"] == "vinylidene"
+    assert _report_data(synchrots.rebuild_report(old, title="renamed"))["title"] == "renamed"
+
+
+def test_spread_does_not_jump_when_a_small_change_rounds_to_zero():
+    """A pair that moves at the TS and returns: its share of the spread is the same for dP tiny and dP = 0."""
+    def spread(eps):
+        R, T, P = np.zeros((4, 4)), np.zeros((4, 4)), np.zeros((4, 4))
+        for (i, j), a, t, b in (((0, 1), 0.0, 0.4, 1.0), ((2, 3), 1.0, 0.6, 0.0), ((0, 2), 0.1, 0.3, 0.1 + eps)):
+            for M, v in ((R, a), (T, t), (P, b)):
+                M[i, j] = M[j, i] = v
+        return synchrots.imbalance(R, T, P)["spread"]
+    assert abs(spread(1e-6) - spread(0.0)) < 1e-5 and spread(0.0) > 0.1
+    # rounding the matrices, as a stored report does, leaves the spread where it was
+    res = synchrots.analyze_reaction(VIN / "pbe_R.out", VIN / "pbe_TS.out", VIN / "pbe_P.out")
+    full = res["imbalance"]["spread"]
+    old = synchrots.build_report([VIN / "pbe_R.out", VIN / "pbe_TS.out", VIN / "pbe_P.out"])
+    assert abs(_report_data(synchrots.rebuild_report(old))["summary"]["spread"] - full) < 1e-4

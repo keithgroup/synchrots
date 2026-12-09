@@ -22,7 +22,7 @@ writes one self-contained, interactive HTML page: the pathway in 3D, the bond or
 3d. [Example reports](#3d-example-reports)
 4. [Reading the output](#4-reading-the-output) (for everyone)
 5. [Concepts and definitions](#5-concepts-and-definitions) (for specialists)
-6. [When is Hammond's postulate flagged?](#6-when-is-hammonds-postulate-flagged)
+6. [Balance and Hammond's postulate](#6-balance-and-hammonds-postulate)
 6b. [Optional: the Leffler coefficient from Marcus theory](#6b-optional-the-leffler-coefficient-from-marcus-theory)
 7. [Input files](#7-input-files)
 8. [API reference](#8-api-reference) (for developers)
@@ -40,8 +40,9 @@ A bond-order matrix B gives one number per atom pair: how much electron density 
 |---|---|
 | How far along is the transition state? | $`n_{\mathrm{TS}}`$, the projection of the TS change $`B_{\mathrm{TS}} - B_{\mathrm{R}}`$ on the product change $`B_{\mathrm{P}} - B_{\mathrm{R}}`$; 0 reactant-like, 1 product-like |
 | Which bonds carry the progress? | per-bond contributions that sum to $`n_{\mathrm{TS}}`$, with forming and breaking separated |
-| Do all bonds progress together? | imbalance: per-bond spread, forming versus breaking progress (asynchronicity), leading and lagging bonds |
-| Is the transition state a single point along R → P? | the bond-order Hammond test: synchronous or imbalanced, with a lower bound on how far the postulate must be broken |
+| Do all bonds progress together? | per-bond spread, forming versus breaking progress (the forming–breaking imbalance), leading and lagging bonds, and the 1989 measures of Moyano, Pericàs and Valentí [15] for comparison |
+| Is the transition state a single point along R → P? | the balance test: balanced or imbalanced, from the spread among the channels |
+| Does the position follow Hammond's postulate? (needs energies) | $`n_{\mathrm{TS}}`$ against the Leffler $`\alpha`$ from Marcus theory (§6b) |
 | Does the answer depend on the bond-order definition? | the same analysis on Pauling, Wiberg, Mayer, ReaxFF or any saved matrix (`analyze_matrices`) |
 | Is the $`\sigma`$ or the $`\pi`$ system doing the work? (needs a $`\sigma`$/$`\pi`$/$`\delta`$/$`\phi`$ decomposition, as MinPop gives) | $`n_{\mathrm{TS},\sigma} + n_{\mathrm{TS},\pi} + n_{\mathrm{TS},\delta} + n_{\mathrm{TS},\phi} = n_{\mathrm{TS}}`$ from MinPop `-symmetry` reports, and each class analyzed as a reaction of its own |
 | Does antibonding build up at the TS? | the antibonding channel: excess antibonding relative to the straight R → P line, per bond, with a classification of each pair |
@@ -124,8 +125,8 @@ The page needs no network access and opens in any browser. One slider drives thr
 | View | What it shows |
 |---|---|
 | The pathway in 3D | The structures played forwards and backwards. Each bond is drawn at a width set by its bond order at that point, blue when it forms, orange when it breaks, dashed when antibonding. |
-| Bond orders along the path | Bond order against the path points (Reactant, TS, Product), one line per bond, with a total / $`\sigma`$ / $`\pi`$ switch. Read it like a correlation diagram: lines that cross between R and P are the bonds exchanged. |
-| Progress map | In the style of a More O'Ferrall–Jencks diagram [7]. The fraction of change done by the forming bonds against the fraction done by the breaking bonds (or $`\sigma`$ against $`\pi`$). The diagonal is a synchronous reaction. A transition state above it breaks bonds ahead of forming them (dissociative), below it the reverse (associative). Its distance from the diagonal is the asynchronicity. |
+| Bond orders along the path | Bond order along the path (Reactant, TS, Product), one line per bond, with a total / $`\sigma`$ / $`\pi`$ switch. The horizontal axis of this plot, the charges and the energy can be the path length (the default when geometries are given: the cumulative atomic displacement of the aligned structures, as a fraction of the total), equally spaced points, or the progress $`n`$. Read it like a correlation diagram: lines that cross between R and P are the bonds exchanged. |
+| Progress map | In the style of a More O'Ferrall–Jencks diagram [7]. The fraction of change done by the forming bonds against the fraction done by the breaking bonds (or $`\sigma`$ against $`\pi`$). With MinPop $`\sigma`$/$`\pi`$ matrices two more choices plot the forming $`\sigma`$ bonds against the breaking $`\sigma`$ bonds (the pair that tells a tight sigmatropic transition state from a loose one) and the forming $`\pi`$ bonds against the breaking $`\pi`$ bonds. A choice is offered only when the reaction has both sets. On the diagonal the two sets are in step. A transition state above it breaks bonds ahead of forming them (dissociative), below it the reverse (associative). Its distance from the diagonal is the forming–breaking imbalance. |
 
 **Notation on the page.** Symbols are set in LaTeX notation by a small built-in renderer, so the file stays self-contained.
 
@@ -191,29 +192,31 @@ synchrots-export reaction.html --formats pdf,md,xyz
 
 The Markdown figures show the tracked bonds (`--track`, or the same default as the page). For more than 12 atoms the structure pictures show the atoms within 4 Å of the tracked bonds. `md` needs matplotlib: `pip install "synchrots[export]"`. `pdf` needs a Chrome-family browser on the machine; set `SYNCHROTS_BROWSER` to its path if it is not found. `--pdf-options landscape,two,all,table` (with `synchrots-export`) chooses landscape pages, two columns, a picture of every path point, and the bond table. From Python: `synchrots.export_report(html, "reaction", formats="all")`.
 
+**Reports made by an earlier version.** A report carries its bond orders, $`\sigma`$ and $`\pi`$ matrices, geometries, charges and energies, so it can be made again with the present code without the calculation outputs: `synchrots-report --rebuild old1.html old2.html --export pdf,md` rewrites each file in place (`synchrots.rebuild_report(html)` from Python). Energies come back at the 0.01 kcal/mol the page stored.
+
 The folder `examples/reports/` holds each example report in HTML, PDF and Markdown (next section). To see a report page itself online, turn on GitHub Pages for the repository and open the HTML file there.
 
 ## 3d. Example reports
 
-`examples/reports/` holds seven reports. All use MinPop bond orders from the STO-3G projection of an ROHF/cc-pVTZ wave function. The Cope and Diels–Alder reports follow 13-point reaction paths at r2SCAN-3c geometries, with r2SCAN-3c energies in the energy layer. The vinylidene report uses the reactant, transition state and product at ωB97M-V geometries, with ωB97M-V/def2-TZVP energies. "page" is the Markdown version, which GitHub renders; download the HTML file and open it in a browser for the interactive report.
+`examples/reports/` holds seven reports. All use MinPop bond orders from the STO-3G minimal-basis projection of an RHF/cc-pVTZ wave function. The molecules are closed shell; the file names keep `rohf`, the name of the program option that was run. The Cope and Diels–Alder reports follow 13-point reaction paths at r2SCAN-3c geometries, with r2SCAN-3c energies in the energy layer. The vinylidene report uses the reactant, transition state and product at ωB97M-V geometries, with ωB97M-V/def2-TZVP energies. "page" is the Markdown version, which GitHub renders; download the HTML file and open it in a browser for the interactive report.
 
-| Reaction | Report | Atoms | Points | $`n_{\mathrm{TS}}`$ | $`n_{\mathrm{form}}`$ | $`n_{\mathrm{break}}`$ | $`n_{\mathrm{break}}-n_{\mathrm{form}}`$ | $`n_{\sigma}`$ | $`n_{\pi}`$ | spread | imbalance from | $`\Delta E^{\ddagger}_{\mathrm{f}}`$ | $`\Delta E_{\mathrm{rxn}}`$ | $`\alpha`$ |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|
-| Vinylidene → acetylene (1,2-H shift) | [page](examples/reports/vinylidene_wb97mv_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/vinylidene_wb97mv_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/vinylidene_wb97mv_rohf_cc-pVTZ_minpop_sto3g.html) | 4 | 3 | 0.55 | 0.40 | 0.83 | +0.43 | 0.64 | 0.34 | 0.24 | channels | 3.1 | −41.8 | 0.21 |
-| Cope rearrangement of 1,5-hexadiene | [page](examples/reports/cope_parent_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/cope_parent_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/cope_parent_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.html) | 16 | 13 | 0.50 | 0.44 | 0.56 | +0.12 | 0.50 | 0.50 | 0.09 | channels | 28.6 | 0.0 | 0.50 |
-| Cope rearrangement, 2,5-dicyano-1,5-hexadiene | [page](examples/reports/cope_25diCN_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/cope_25diCN_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/cope_25diCN_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.html) | 18 | 13 | 0.65 | 0.65 | 0.65 | +0.01 | 0.66 | 0.64 | 0.11 | bonds | 19.0 | 0.0 | 0.50 |
-| Cope rearrangement, 1,3,4,6-tetracyano-1,5-hexadiene | [page](examples/reports/cope_1346tetraCN_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/cope_1346tetraCN_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/cope_1346tetraCN_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.html) | 20 | 13 | 0.49 | 0.36 | 0.62 | +0.25 | 0.50 | 0.48 | 0.28 | channels | 21.4 | −0.7 | 0.50 |
-| Diels–Alder, butadiene + ethylene | [page](examples/reports/da_butadiene_ethylene_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/da_butadiene_ethylene_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/da_butadiene_ethylene_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.html) | 16 | 13 | 0.21 | 0.18 | 0.26 | +0.08 | 0.16 | 0.29 | 0.07 | channels | 13.7 | −42.9 | 0.33 |
-| Diels–Alder, isoprene + maleic anhydride, endo | [page](examples/reports/da_isoprene_MA_endo_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/da_isoprene_MA_endo_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/da_isoprene_MA_endo_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.html) | 22 | 13 | 0.20 | 0.17 | 0.27 | +0.09 | 0.16 | 0.29 | 0.08 | channels | 8.1 | −43.1 | 0.28 |
-| Diels–Alder, isoprene + maleic anhydride, exo | [page](examples/reports/da_isoprene_MA_exo_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/da_isoprene_MA_exo_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/da_isoprene_MA_exo_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.html) | 22 | 13 | 0.21 | 0.18 | 0.27 | +0.09 | 0.17 | 0.30 | 0.08 | channels | 9.3 | −42.7 | 0.30 |
+| Reaction | Report | Atoms | Points | $`n_{\mathrm{TS}}`$ | $`n_{\mathrm{form}}`$ | $`n_{\mathrm{break}}`$ | $`n_{\mathrm{break}}-n_{\mathrm{form}}`$ | $`n_{\sigma}`$ | $`n_{\pi}`$ | spread | imbalance from | $`\Delta E^{\ddagger}_{\mathrm{f}}`$ | $`\Delta E_{\mathrm{rxn}}`$ | $`\alpha`$ | Hammond–Leffler |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|---|
+| Vinylidene → acetylene (1,2-H shift) | [page](examples/reports/vinylidene_wb97mv_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/vinylidene_wb97mv_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/vinylidene_wb97mv_rohf_cc-pVTZ_minpop_sto3g.html) | 4 | 3 | 0.55 | 0.40 | 0.83 | +0.43 | 0.64 | 0.34 | 0.24 | channels | 3.1 | −41.8 | 0.21 | no (later by 0.34) |
+| Cope rearrangement of 1,5-hexadiene | [page](examples/reports/cope_parent_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/cope_parent_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/cope_parent_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.html) | 16 | 13 | 0.50 | 0.44 | 0.56 | +0.12 | 0.50 | 0.50 | 0.09 | channels | 28.6 | 0.0 | 0.50 | passed |
+| Cope rearrangement, 2,5-dicyano-1,5-hexadiene | [page](examples/reports/cope_25diCN_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/cope_25diCN_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/cope_25diCN_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.html) | 18 | 13 | 0.65 | 0.65 | 0.65 | +0.01 | 0.66 | 0.64 | 0.11 | bonds | 19.0 | 0.0 | 0.50 | see note |
+| Cope rearrangement, 1,3,4,6-tetracyano-1,5-hexadiene | [page](examples/reports/cope_1346tetraCN_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/cope_1346tetraCN_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/cope_1346tetraCN_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.html) | 20 | 13 | 0.49 | 0.36 | 0.62 | +0.25 | 0.50 | 0.48 | 0.28 | channels | 21.4 | −0.7 | 0.50 | passed |
+| Diels–Alder, butadiene + ethylene | [page](examples/reports/da_butadiene_ethylene_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/da_butadiene_ethylene_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/da_butadiene_ethylene_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.html) | 16 | 13 | 0.21 | 0.18 | 0.26 | +0.08 | 0.16 | 0.29 | 0.07 | channels | 13.7 | −42.9 | 0.33 | no (earlier by 0.12) |
+| Diels–Alder, isoprene + maleic anhydride, endo | [page](examples/reports/da_isoprene_MA_endo_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/da_isoprene_MA_endo_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/da_isoprene_MA_endo_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.html) | 22 | 13 | 0.20 | 0.17 | 0.27 | +0.09 | 0.16 | 0.29 | 0.08 | channels | 8.1 | −43.1 | 0.28 | passed |
+| Diels–Alder, isoprene + maleic anhydride, exo | [page](examples/reports/da_isoprene_MA_exo_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.md) · [PDF](examples/reports/da_isoprene_MA_exo_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.pdf) · [HTML](examples/reports/da_isoprene_MA_exo_r2scan3c_rohf_cc-pVTZ_minpop_sto3g.html) | 22 | 13 | 0.21 | 0.18 | 0.27 | +0.09 | 0.17 | 0.30 | 0.08 | channels | 9.3 | −42.7 | 0.30 | passed |
 
-Energies are in kcal/mol. All seven come out imbalanced at the default tolerance of 0.10. "Imbalance from" is the `reason` field: `channels` when the channels disagree, `bonds` when the channels agree and individual bonds do not.
+Energies are in kcal/mol. All seven come out imbalanced at the default tolerance of 0.10. Hammond–Leffler is the separate energy test of §6: passed when $`n_{\mathrm{TS}}`$ is within 0.10 of $`\alpha`$. Four imbalanced transition states pass it, which is why the two statements are reported apart. "Imbalance from" is the `reason` field: `channels` when the channels disagree, `bonds` when the channels agree and individual bonds do not.
 
 - **Vinylidene.** The channels span 0.49: the migrating hydrogen is 83 % detached while the C–C $`\pi`$ bond is 34 % formed.
 - **Diels–Alder reactions.** Early transition states ($`n_{\mathrm{TS}}`$ of 0.20 to 0.21, $`\alpha`$ of 0.28 to 0.33). The $`\pi`$ system (0.29 to 0.30) runs ahead of the $`\sigma`$ system (0.16 to 0.17), a range of 0.13. Endo and exo differ by 0.01 in every channel.
 - **Cope rearrangement of 1,5-hexadiene.** A central transition state (0.50) with the breaking bonds (0.56) ahead of the forming bonds (0.44).
-- **2,5-Dicyano.** A later transition state (0.65). The channels agree within 0.02, but the bonds do not: they are between 53 % and 74 % done, a per-bond spread of 0.11.
-- **1,3,4,6-Tetracyano.** The most asynchronous Cope case: breaking 0.62 against forming 0.36. The C5–C8 bond is 83 % broken while the C3–C12 bond is 15 % formed.
+- **2,5-Dicyano (under review).** This is an identity reaction, so a symmetric transition state must give $`n_{\mathrm{TS}} = 0.50`$ and $`n_{\mathrm{form}} + n_{\mathrm{break}} = 1`$. The r2SCAN-3c structure labelled TS gives 0.65 and 1.30: its two partial $`\sigma`$ bonds are unequal (1.67 and 1.86 Å). The report shows the identity-reaction warning. Treat its numbers as a path point next to the saddle, not as the transition state, until the structure is checked.
+- **1,3,4,6-Tetracyano.** The most imbalanced Cope case: breaking 0.62 against forming 0.36. The C5–C8 bond is 83 % broken while the C3–C12 bond is 15 % formed.
 
 ## 4. Reading the output
 
@@ -226,22 +229,25 @@ n_TS             : 0.5153
 n_TS by symmetry : sigma: +0.4663  pi: +0.0490  delta: +0.0000  phi: +0.0000
   (sum 0.5153; own-channel progress sigma: 0.606  pi: 0.302)
 a_excess         : -0.0044
---- imbalance / Hammond (bond orders only) -----------------------
+--- balance of the transition state (bond orders only) -----------
 n_TS                 : 0.52
 per-bond spread      : 0.25   (0 = every bond at the same progress)
 channel progress     : forming 0.37  breaking 0.81  sigma 0.61  pi 0.30
-asynchronicity       : +0.45   (breaking minus forming)
+f/b imbalance        : +0.45   (breaking minus forming progress)
 leading bond         : C1-H4 at 0.81 (weight 0.33);  lagging bond: C1-C2 at 0.17 (weight 0.26)
-Hammond              : imbalanced; channels span 0.51 (pi 0.30 to breaking 0.81). No single TS
-                       position exists; the postulate is violated by at least 0.26 for every
-                       channel but at most one. n_TS = 0.52 is their weighted mean, not a
-                       Hammond position.
+balance              : imbalanced; channels span 0.51 (pi 0.30 to breaking 0.81). n_TS = 0.52 is
+                       their weighted mean; at least one channel is 0.26 away from any single
+                       position.
+Hammond-Leffler      : not tested here; it needs energies. Compare n_TS with the Leffler alpha
+                       (synchrots.leffler).
+1989 measures        : degree of advancement 0.49, absolute asynchronicity 0.33 (Moyano, Pericas,
+                       Valenti; 3 bonds)
 --- sigma channel as its own reaction ---
 n_TS,sigma (own) : 0.6055   forming 0.2552 (weight 0.570)   breaking 0.3504 (weight 0.430)
-asynchronicity    : +0.366   spread 0.216   Hammond imbalanced (channels span 0.37)
+f/b imbalance     : +0.366   spread 0.216   imbalanced (channels span 0.37)
 --- pi channel as its own reaction ---
-n_TS,pi (own)    : 0.3018   forming 0.3018 (weight 1.000)   breaking 0.0000
-asynchronicity    : n/a (one set only)   spread 0.000   Hammond synchronous
+n_TS,pi    (own) : 0.3018   forming 0.3018 (weight 1.000)   breaking 0.0000
+f/b imbalance     : n/a (one set only)   spread 0.000   balanced
 ```
 
 How to read it, line by line:
@@ -251,10 +257,12 @@ How to read it, line by line:
 - **$`n_{\mathrm{TS}}`$ by symmetry**: 0.47 of the progress is $`\sigma`$, 0.05 is $`\pi`$, and these add to $`n_{\mathrm{TS}}`$ exactly. The $`\pi`$ share is small because the C≡C $`\pi`$ bond has barely started.
 - **own-channel progress**: the $`\sigma`$ system is 61 % of the way to its own product, the $`\pi`$ system 30 %. These do not add; they are paces, not shares.
 - **per-bond spread 0.25**: the bonds are far from progressing together (0 would mean all at the same fraction).
-- **channel progress / asynchronicity +0.45**: the breaking bonds are 81 % done, the forming ones 37 %. Breaking runs far ahead of forming: a dissociative transition state.
+- **channel progress / forming–breaking imbalance +0.45**: the breaking bonds are 81 % done, the forming ones 37 %. Breaking runs far ahead of forming: a dissociative transition state.
 - **leading / lagging**: C1–H4 (the old C–H bond) is 81 % broken; C1–C2 is 17 % of the way from double to triple.
-- **Hammond: imbalanced**: the channels disagree by 0.51, so no single transition-state position exists. Whatever coordinate the energy follows, the others are off by at least 0.26. See §6.
-- **$`\sigma`$ channel as its own reaction**: inside the $`\sigma`$ system alone the same imbalance appears (the C–H shift is far ahead of the C–C $`\sigma`$ change). The $`\pi`$ channel has one bond and is trivially synchronous at 30 %.
+- **balance: imbalanced**: the channels disagree by 0.51, so no single position describes them all. Whatever position is chosen, at least one channel is 0.26 away. This is a statement about the bonds. It is not a test of Hammond's postulate. See §6.
+- **Hammond-Leffler**: the postulate relates the position to the reaction energy, so the test needs energies (§6b).
+- **1989 measures**: the degree of advancement and the absolute asynchronicity of Moyano, Pericàs and Valentí [15], over the bonds that carry at least 1 % of the change. The advancement (0.49) is the plain average of the per-bond progress; $`n_{\mathrm{TS}}`$ (0.52) is the weighted average.
+- **$`\sigma`$ channel as its own reaction**: inside the $`\sigma`$ system alone the same imbalance appears (the C–H shift is far ahead of the C–C $`\sigma`$ change). The $`\pi`$ channel has one bond and is trivially balanced at 30 %.
 - **$`a_{\mathrm{excess}} = -0.004`$**: no antibonding build-up at the TS beyond the straight R → P reference.
 
 The tables add the per-bond detail: `bond_table` (`dP`, `dT`, `ratio` = progress of that bond, `weight`, contribution, forming/breaking), `class_table` ($`\sigma`$/$`\pi`$/$`\delta`$/$`\phi`$ contribution per bond), `antibonding_table` (antibonding magnitudes at R, TS, P and the pattern class of each pair).
@@ -279,6 +287,8 @@ c_{ij} = \frac{dT_{ij} dP_{ij}}{\sum_{kl} dP_{kl}^{2}}, \qquad w_{ij} = \frac{dP
 
 The contributions sum to $`n_{\mathrm{TS}}`$ and the weights sum to 1. The ratio $`r_{ij}`$ is the progress of that one bond, and $`n_{\mathrm{TS}} = \sum_{ij} w_{ij} r_{ij}`$ is the weighted mean of the ratios.
 
+The per-bond progress ratio was introduced by Moyano, Pericàs and Valentí [15] with Wiberg bond indices from semiempirical calculations. They averaged it into a degree of advancement of the transition state and defined an asynchronicity from the scatter of the per-bond values. SynchroTS weights each bond by its share of the total change, accepts any bond-order definition, and separates $`\sigma`$ from $`\pi`$ and bonding from antibonding contributions.
+
 **Forming and breaking.**
 Pairs with $`dP_{ij} > 0`$ are forming (bond order increases, including bond-order increases of existing bonds such as C=C → C≡C), and pairs with $`dP_{ij} < 0`$ are breaking. `forming` and `breaking` in the bonding channel are the sums of the contributions over each set and add to $`n_{\mathrm{TS}}`$. Each set has its own progress, the weighted mean of the ratios inside the set:
 
@@ -288,15 +298,23 @@ n_{\mathrm{form}} = \frac{\sum_{dP_{ij}>0} dT_{ij} dP_{ij}}{\sum_{dP_{ij}>0} dP_
 
 With $`w_{\mathrm{f}}`$ and $`w_{\mathrm{b}}`$ the weight shares of the two sets, $`n_{\mathrm{TS}} = w_{\mathrm{f}} n_{\mathrm{form}} + w_{\mathrm{b}} n_{\mathrm{break}}`$.
 
-**Asynchronicity** is $`n_{\mathrm{break}} - n_{\mathrm{form}}`$. Positive: the bonds being broken are further along than the bonds being formed (dissociative TS). Negative: associative. Zero: both sets at the same fraction. Undefined when one set is empty.
+**Forming–breaking imbalance** is $`n_{\mathrm{break}} - n_{\mathrm{form}}`$ (`fb_imbalance`). Positive: the bonds being broken are further along than the bonds being formed (dissociative TS). Negative: associative. Zero: both sets at the same fraction. Undefined when one set is empty. Releases before 0.16 called this number "asynchronicity"; the result still carries it under that key. The name changed because "asynchronicity" has meant the scatter of the per-bond progress since the 1989 paper [15], and in pericyclic chemistry it means two forming bonds of unequal length.
 
-**Imbalance (spread).**
+**The 1989 measures.** For comparison, `imbalance()` also returns the two measures of Moyano, Pericàs and Valentí [15] over the $`n`$ bonds that carry at least 1 % of the change (`mpv`):
+
+```math
+\delta B_{\mathrm{av}} = \frac{1}{n}\sum_{i} r_{i}, \qquad A = \frac{1}{2n-2}\sum_{i}\frac{\left|r_{i} - \delta B_{\mathrm{av}}\right|}{\delta B_{\mathrm{av}}}
+```
+
+$`\delta B_{\mathrm{av}}`$ is their degree of advancement and $`A`$ their absolute asynchronicity (0 when all bonds are in step). The 1989 paper chooses the bonds "directly involved" by hand; here the weight threshold chooses them. $`n_{\mathrm{TS}}`$ differs from $`\delta B_{\mathrm{av}}`$ by its weights: for vinylidene → acetylene in the example report the per-bond progress is 0.83, 0.51 and 0.21, which gives $`\delta B_{\mathrm{av}} = 0.52`$, $`A = 0.30`$ and $`n_{\mathrm{TS}} = 0.55`$.
+
+**Per-bond spread.**
 
 ```math
 \mathrm{spread} = \sqrt{\sum_{ij} w_{ij}\left(r_{ij} - n_{\mathrm{TS}}\right)^{2}}
 ```
 
-This is the weighted standard deviation of the per-bond progress ratios. It is zero when every bond is at the same fraction of its change (synchronous) and large when some bonds are nearly done and others barely started. `leading` and `lagging` are the significant bonds (weight $`\geq`$ 1 %) with the largest and smallest ratios.
+This is the weighted standard deviation of the per-bond progress ratios. It is computed as $`\sqrt{\sum_{ij}(dT_{ij} - n_{\mathrm{TS}}dP_{ij})^{2} / \sum_{ij} dP_{ij}^{2}}`$, the same number, so that a pair whose bond order moves at the transition state and returns ($`dP_{ij} = 0`$, where $`r_{ij}`$ is undefined) still counts, and the value does not depend on how many decimals the bond orders were stored with. It is zero when every bond is at the same fraction of its change (in step) and large when some bonds are nearly done and others barely started. `leading` and `lagging` are the significant bonds (weight $`\geq`$ 1 %) with the largest and smallest ratios.
 
 **Symmetry split.** MinPop resolves $`B = B_{\sigma} + B_{\pi} + B_{\delta} + B_{\phi}`$ at every geometry ($`\sigma`$: $`|m| = 0`$, $`\pi`$: 1, $`\delta`$: 2, $`\phi`$: 3 in the local diatomic frame; $`\phi`$ requires f functions on both atoms). Because $`dT = \sum_{c} dT_{c}`$, the additive split is exact:
 
@@ -312,7 +330,7 @@ Every class is projected on the same direction $`dP`$, which is what makes the p
 n_{c} = \frac{\sum_{ij} dT_{c,ij} dP_{c,ij}}{\sum_{ij} dP_{c,ij}^{2}}
 ```
 
-This is the class projected on its own product change (printed as `own_progress`; $`n_{\sigma}`$ and $`n_{\pi}`$ in the report). It is not additive. It is the pace of that class; the additive part $`n_{\mathrm{TS},c}`$ is its share. `analyze_by_class` runs the entire analysis (bonding, antibonding, imbalance, Hammond) on each class's matrices, so the class also gets its own forming/breaking split, asynchronicity and leading/lagging bonds; its $`n_{\mathrm{TS}}`$ there equals $`n_{c}`$.
+This is the class projected on its own product change (printed as `own_progress`; $`n_{\sigma}`$ and $`n_{\pi}`$ in the report). It is not additive. It is the pace of that class; the additive part $`n_{\mathrm{TS},c}`$ is its share. `analyze_by_class` runs the entire analysis (bonding, antibonding, imbalance, balance test) on each class's matrices, so the class also gets its own forming/breaking split, forming–breaking imbalance and leading/lagging bonds; its $`n_{\mathrm{TS}}`$ there equals $`n_{c}`$.
 
 **Antibonding channel.** Negative bond orders are antibonding. At each state X, $`m_{\mathrm{X}} = \max(-B_{\mathrm{X}}, 0)`$; the reference is the straight line $`B_{\mathrm{R}} + n_{\mathrm{TS}} dP`$, with antibonding magnitude $`m_{\mathrm{lin}}`$.
 
@@ -326,21 +344,27 @@ This measures antibonding at the TS beyond what the linear path gives; it vanish
 
 ---
 
-## 6. When is Hammond's postulate flagged?
+## 6. Balance and Hammond's postulate
 
-Hammond's postulate [4], stated in bond orders, says the transition state has one position along the reactant-to-product coordinate: every bonding change should have progressed by the same fraction, and that fraction is $`n_{\mathrm{TS}}`$. SynchroTS tests this without energies.
+SynchroTS asks two separate questions about a transition state. Releases before 0.16 answered both with one line, which read as "Hammond's postulate is violated" whenever the channels differed. They are now reported apart.
 
-**The test.** `imbalance()` measures the own progress of several channels: the forming set, the breaking set, and each symmetry class when MinPop class matrices are present. `hammond_bond_order()` takes their range (largest minus smallest) and the per-bond spread.
+**Question 1: are the bonding changes in step? (the balance test, bond orders only.)** `imbalance()` measures the own progress of several channels: the forming set, the breaking set, and each symmetry class when MinPop class matrices are present. `hammond_bond_order()` (also available as `balance_test()`) takes their range (largest minus smallest) and the per-bond spread.
 
-- **`range` $`\leq`$ `tol` and `spread` $`\leq`$ `tol`** (default `tol = 0.10`): verdict **synchronous**. The channels agree, $`n_{\mathrm{TS}}`$ is a single transition-state position, and the postulate can hold. The test cannot confirm that it does hold, because that would need the energies; it says nothing contradicts it.
-- **`range` $`>`$ `tol`**: verdict **imbalanced**. The channels sit at different positions, so no single transition-state position exists. The postulate can be satisfied by at most one channel (the one the energy happens to follow), and every other channel is off by at least half of `range`. That lower bound is reported as `violation`. The early and late channels are named.
-- **`range` $`\leq`$ `tol` but `spread` $`>`$ `tol`**: verdict **imbalanced** as well. The channels agree, and the imbalance is between individual bonds inside them. The report says so and gives the least and most advanced bond. The result carries this as `reason`: `"channels"` for the case above, `"bonds"` for this one, and `None` for a synchronous verdict, so a script can sort reactions by it. The 2,5-dicyano Cope rearrangement in `examples/reports/` is such a case (range 0.02, spread 0.11).
+- **`range` $`\leq`$ `tol` and `spread` $`\leq`$ `tol`** (default `tol = 0.10`): verdict **balanced**. The channels agree, and $`n_{\mathrm{TS}}`$ is one position that every channel and bond shares.
+- **`range` $`>`$ `tol`**: verdict **imbalanced**, `reason = "channels"`. The channels sit at different positions, and $`n_{\mathrm{TS}}`$ is their weighted mean. Whatever single position is chosen, at least one channel is half of `range` away (`half_range`). The early and late channels are named.
+- **`range` $`\leq`$ `tol` but `spread` $`>`$ `tol`**: verdict **imbalanced**, `reason = "bonds"`. The channels agree, and the imbalance is between individual bonds inside them. The report gives the least and most advanced bond.
 
-**What the flag means and does not mean.** An imbalanced verdict is a statement about the bond orders alone: the reaction coordinate is not one coordinate but several, moving at different rates (Bernasconi's principle of nonperfect synchronization [8]). It does not identify which channel controls the energy, and it does not claim that the energetic Hammond relation (early TS for exothermic, late for endothermic) fails for that channel. It says that if someone computes a position from the energetics, that position can agree with at most one of the channels, and $`n_{\mathrm{TS}}`$, being their weighted mean, is not itself a position.
+**Question 2: does the position follow Hammond's postulate? (needs energies.)** The postulate [4] relates the position of the transition state to the reaction energy: early for an exothermic step, late for an endothermic one. The Leffler coefficient $`\alpha`$ from Marcus theory puts a number on that position (§6b). The Hammond–Leffler test compares $`n_{\mathrm{TS}}`$ with $`\alpha`$ and passes when they agree within the tolerance. Without energies the test is not made, and the report says so.
 
-**Vinylidene as the worked case.** In the example report (ROHF/cc-pVTZ, STO-3G projection, ωB97M-V geometries) the channels span 0.49 ($`\pi`$ 0.34, forming 0.40, $`\sigma`$ 0.64, breaking 0.83). The migrating hydrogen is 83 % detached from one carbon and 51 % attached to the other, while the C–C $`\pi`$ bond that becomes the triple bond is 34 % formed. Whichever of these the energy tracks, the others are at least 0.24 away. $`n_{\mathrm{TS}} = 0.55`$ averages them and reads "halfway", which describes none of the coordinates. The small PBE/6-31G* and ROHF/6-31G* data sets in `examples/data/vinylidene/` give the same verdict (range 0.51, $`n_{\mathrm{TS}} = 0.52`$).
+**The two answers are independent.** An imbalanced transition state can pass the Hammond–Leffler test, and many do. In the example reports the Cope rearrangement of 1,5-hexadiene is imbalanced (breaking 0.56, forming 0.44) with $`n_{\mathrm{TS}} = \alpha = 0.50`$, and both isoprene + maleic anhydride Diels–Alder reactions are imbalanced with $`n_{\mathrm{TS}}`$ within 0.10 of $`\alpha`$. Vinylidene is imbalanced and does not pass ($`n_{\mathrm{TS}} = 0.55`$, $`\alpha = 0.21`$). Imbalance is Bernasconi's nonperfect synchronization [8]: the reaction coordinate is several coordinates moving at different rates.
 
-**Choosing `tol`.** 0.10 is a reasonable default: MinPop bond orders are reproducible to about 0.01 across references and basis sets, and bond-order progress ratios of two bonds in a synchronous reaction (an SN2 at carbon, for instance) typically agree to a few hundredths. Lower it for very clean systems, raise it for noisy ones; the `range` and `spread` values are reported so the verdict can be re-read at any threshold.
+Moyano, Pericàs and Valentí [15] already related the average bond-index progress to the Hammond postulate for one reaction family. SynchroTS adds the comparison with the Leffler coefficient (§6b) and a test of whether one position describes all channels.
+
+**Vinylidene as the worked case.** In the example report (RHF/cc-pVTZ wave function, STO-3G projection, ωB97M-V geometries) the channels span 0.49 ($`\pi`$ 0.34, forming 0.40, $`\sigma`$ 0.64, breaking 0.83). The migrating hydrogen is 83 % detached from one carbon and 51 % attached to the other, while the C–C $`\pi`$ bond that becomes the triple bond is 34 % formed. $`n_{\mathrm{TS}} = 0.55`$ averages them. The C–C bond itself is 21 % of the way from double to triple, equal to $`\alpha`$.
+
+**Identity reactions.** When reactant and product hold the same bond orders, a symmetric transition state must sit at $`n_{\mathrm{TS}} = 0.50`$ with $`n_{\mathrm{form}} + n_{\mathrm{break}} = 1`$. `identity_check()` tests this, and the report shows a warning when it fails. A failure means the structure given as the transition state is not the symmetric saddle point: one of a mirror pair of saddle points, a path point next to it, or a wrong structure.
+
+**Choosing `tol`.** 0.10 is a reasonable default: MinPop bond orders are reproducible to about 0.01 across references and basis sets, and bond-order progress ratios of two bonds that move in step (an SN2 at carbon, for instance) typically agree to a few hundredths. Lower it for very clean systems, raise it for noisy ones; the `range` and `spread` values are reported so the verdict can be re-read at any threshold.
 
 ---
 
@@ -479,9 +503,11 @@ Releases before 0.14.0 spelled four functions `analyse_...`. Those names still w
 | `class_table(res_cls, labels, min_abs=1e-3)` | Per-bond $`\sigma`$/$`\pi`$/$`\delta`$/$`\phi`$ contributions; class columns sum to `n_TS,c`, `total` to `n_TS`. |
 | `analyze_by_class(cls_R, cls_TS, cls_P)` | Each class as a reaction of its own: `{cls: {'bonding', 'anti', 'imbalance', 'hammond'}}`. Classes with no product change are skipped. |
 | `class_summary(res)` | Print the per-class analysis. |
-| `imbalance(BO_R, BO_TS, BO_P, cls=None, min_weight=1e-2)` | `spread`, `ratio`, `weight`, `n_forming_own`, `n_breaking_own`, `asynchronicity`, `leading`, `lagging`, `bonds`, `class_own`. |
-| `hammond_bond_order(im, tol=0.10)` | `channels`, `range`, `violation` (= range/2), `verdict` (`synchronous` / `imbalanced`), `reason` (`channels` / `bonds` / `None`), `tol`, `early`, `late`. |
-| `imbalance_report(res)` | Text report of imbalance and the Hammond test. |
+| `imbalance(BO_R, BO_TS, BO_P, cls=None, min_weight=1e-2)` | `spread`, `ratio`, `weight`, `n_forming_own`, `n_breaking_own`, `fb_imbalance` (also under its old name `asynchronicity`), `leading`, `lagging`, `bonds`, `class_own`, `class_form_own`, `class_break_own`, `mpv`. |
+| `mpv_measures(progress)` | The 1989 measures [15] from a list of per-bond progress values: `advancement`, `asynchronicity`, `n_bonds`. |
+| `identity_check(BO_R, BO_TS, BO_P, tol=0.02, tol_n=0.03)` | `identity`, `n_ts`, `sum`, `ok`, `message`: is an identity reaction's transition state symmetric? |
+| `hammond_bond_order(im, tol=0.10)` (alias `balance_test`) | The balance test: `channels`, `range`, `half_range` (= range/2; also under its old name `violation`), `verdict` (`balanced` / `imbalanced`; `balanced` was `synchronous` before 0.16), `reason` (`channels` / `bonds` / `None`), `tol`, `early`, `late`. |
+| `imbalance_report(res)` | Text report of the imbalance and the balance test. |
 | `antibonding(BO_R, BO_TS, BO_P, n_ts=None, zero_tol=2e-2, min_anti=2e-2, w_frac=1e-2)` | `a_excess`, per-pair `excess`, `m_R/m_TS/m_P`, `a_R/a_TS/a_P`, `crossing`, `crossed_early`, `classes`, `patterns`, `a_progress`. |
 | `antibonding_table(res, BO_R, BO_TS, BO_P, labels, min_abs=1e-4)` | Per-pair antibonding DataFrame; `excess` sums to `a_excess`. |
 | `analyze_matrices(BO_R, BO_TS, BO_P, labels=None, cls=None, **kw)` | The full analysis on three matrices from any source; same return dict as `analyze_reaction`. |
@@ -525,7 +551,7 @@ examples/
   reports/                    seven example reports (vinylidene, three Cope rearrangements, three
                               Diels-Alder reactions) as HTML, PDF and Markdown
 tests/
-  test_synchrots.py               48 tests: parsing, identities, synthetic cases, vinylidene verdicts
+  test_synchrots.py               54 tests: parsing, identities, synthetic cases, vinylidene verdicts
 ```
 
 ```bash
@@ -549,7 +575,7 @@ The code is open source under the MIT license: use it, change it and build on it
   author  = {Mhatre, Chinmay V. and Zulueta, Barbaro and Keith, John A.},
   title   = {{SynchroTS}: Transition-State Progress and Synchronicity from Bond Orders},
   year    = {2026},
-  version = {0.15.2},
+  version = {0.16.2},
   url     = {https://github.com/keithgroup/synchrots}
 }
 ```
@@ -584,3 +610,4 @@ GitHub shows the same reference under "Cite this repository" (from `CITATION.cff
 12. Reed, A. E.; Weinstock, R. B.; Weinhold, F. Natural population analysis. *J. Chem. Phys.* **1985**, *83*, 735–746. [10.1063/1.449486](https://doi.org/10.1063/1.449486)
 13. Knizia, G. Intrinsic Atomic Orbitals: An Unbiased Bridge between Quantum Theory and Chemical Concepts. *J. Chem. Theory Comput.* **2013**, *9*, 4834–4843. [10.1021/ct400687b](https://doi.org/10.1021/ct400687b)
 14. van Duin, A. C. T.; Dasgupta, S.; Lorant, F.; Goddard III, W. A. ReaxFF: A Reactive Force Field for Hydrocarbons. *J. Phys. Chem. A* **2001**, *105*, 9396–9409. [10.1021/jp004368u](https://doi.org/10.1021/jp004368u)
+15. Moyano, A.; Pericàs, M. A.; Valentí, E. A Theoretical Study on the Mechanism of the Thermal and the Acid-Catalyzed Decarboxylation of 2-Oxetanones (β-Lactones). *J. Org. Chem.* **1989**, *54*, 573–582. [10.1021/jo00264a014](https://doi.org/10.1021/jo00264a014)

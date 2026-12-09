@@ -14,5 +14,22 @@ authors:
     affiliation: University of Pittsburgh
 repository-code: "https://github.com/keithgroup/synchrots"
 license: MIT
-version: 0.15.2
-date-released: 2026-12-03
+version: 0.16.2
+date-released: 2026-12-09
+references:
+  - type: article
+    title: "A Theoretical Study on the Mechanism of the Thermal and the Acid-Catalyzed Decarboxylation of 2-Oxetanones (beta-Lactones)"
+    authors:
+      - family-names: Moyano
+        given-names: Albert
+      - family-names: Pericàs
+        given-names: Miquel A.
+      - family-names: Valentí
+        given-names: Eduard
+    journal: "The Journal of Organic Chemistry"
+    year: 1989
+    volume: 54
+    start: 573
+    end: 582
+    doi: 10.1021/jo00264a014
+    notes: "Introduced the per-bond progress ratio from bond indices, its average (degree of advancement) and the asynchronicity defined from its scatter. SynchroTS reports both measures for comparison."

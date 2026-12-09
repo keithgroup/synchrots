@@ -1,4 +1,4 @@
-# vinylidene: MinPop, STO-3G projection, ROHF/cc-pVTZ, wb97mv geometries
+# vinylidene: MinPop bond orders, RHF/cc-pVTZ wave function (STO-3G minimal-basis projection), ωB97M-V geometries
 
 4 atoms, 3 path points, bond orders from MinPop reports. Interactive version: [vinylidene_wb97mv_rohf_cc-pVTZ_minpop_sto3g.html](vinylidene_wb97mv_rohf_cc-pVTZ_minpop_sto3g.html) (download and open in a browser).
 
@@ -9,11 +9,17 @@
 | position of the TS, $`n_{\mathrm{TS}}`$ | 0.55 | 0.45 |
 | forming bonds done, $`n_{\mathrm{form}}`$ | 0.40 | 0.17 |
 | breaking bonds done, $`n_{\mathrm{break}}`$ | 0.83 | 0.60 |
-| asynchronicity, $`n_{\mathrm{break}}`$ - $`n_{\mathrm{form}}`$ | +0.43 | +0.43 |
+| forming-breaking imbalance, $`n_{\mathrm{break}}`$ - $`n_{\mathrm{form}}`$ | +0.43 | +0.43 |
 | $`\sigma`$ system done, $`n_{\sigma}`$ | 0.64 | 0.36 |
 | $`\pi`$ system done, $`n_{\pi}`$ | 0.34 | 0.66 |
 
-Imbalanced transition state: the bonding changes are not in step, so a single early-or-late label (Hammond's postulate) cannot describe it.
+Imbalanced transition state: the bonding changes are not in step, so n_TS is a weighted mean of channels at different progress.
+
+Balance says whether the bonds move together. It is not a test of Hammond's postulate, which compares n_TS with the Leffler alpha from the energies.
+
+Hammond-Leffler test: not passed. n_TS = 0.55 is later than the Leffler alpha = 0.21 by 0.34.
+
+Measures of Moyano, Pericàs and Valentí (1989) over the 3 bonds with a weight of at least 1%: degree of advancement 0.52, absolute asynchronicity 0.30.
 
 ![Reactant, transition state and product](vinylidene_wb97mv_rohf_cc-pVTZ_minpop_sto3g_files/structures.png)
 
@@ -55,9 +61,11 @@ Blue: bond order rises from reactant to product. Orange: it falls. Dashed: parti
 n_TS                 : 0.55
 per-bond spread      : 0.24   (0 = every bond at the same progress)
 channel progress     : forming 0.40  breaking 0.83  sigma 0.64  pi 0.34
-asynchronicity       : +0.43   (breaking minus forming)
+f/b imbalance        : +0.43   (breaking minus forming progress)
 leading bond         : H1-C2 at 0.83 (weight 0.35);  lagging bond: C2-C4 at 0.21 (weight 0.25)
-Hammond              : imbalanced; channels span 0.49 (pi 0.34 to breaking 0.83). No single TS position exists; the postulate is violated by at least 0.24 for every channel but at most one. n_TS = 0.55 is their weighted mean, not a Hammond position.
+balance              : imbalanced; channels span 0.49 (pi 0.34 to breaking 0.83). n_TS = 0.55 is their weighted mean; at least one channel is 0.24 away from any single position.
+Hammond-Leffler      : not tested here; it needs energies. Compare n_TS with the Leffler alpha (synchrots.leffler).
+1989 measures        : degree of advancement 0.52, absolute asynchronicity 0.30 (Moyano, Pericas, Valenti; 3 bonds)
 ```
 
 Made with [SynchroTS](https://github.com/keithgroup/synchrots) (C. V. Mhatre, B. Zulueta, J. A. Keith).

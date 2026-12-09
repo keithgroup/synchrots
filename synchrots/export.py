@@ -122,11 +122,25 @@ def _mpl():
     return plt
 
 
+def _xs(D):
+    """x positions of the path points: path length (fraction of the total atomic displacement) when
+    the report carries it, else equally spaced points."""
+    F = D["frames"]
+    if all(f.get("s") is not None for f in F):
+        return [f["s"] * (len(F) - 1) for f in F], True
+    return list(range(len(F))), False
+
+
 def _path_axis(ax, D):
     n = len(D["frames"])
-    ax.set_xticks(range(n))
-    ax.set_xticklabels(_ticks(D), fontsize=7 if n > 6 else 9)
-    ax.axvline(D["ts"], color=_COL["ink"], lw=0.8, ls="--", zorder=0)
+    x, arc = _xs(D)
+    lab = _ticks(D)
+    if arc:                                # unequal spacing: label R, TS and P only
+        lab = [t if k in (0, D["ts"], n - 1) else "" for k, t in enumerate(lab)]
+        ax.set_xlabel("reaction path (fraction of the total atomic displacement)", fontsize=7.5)
+    ax.set_xticks(x)
+    ax.set_xticklabels(lab, fontsize=7 if n > 6 else 9)
+    ax.axvline(x[D["ts"]], color=_COL["ink"], lw=0.8, ls="--", zorder=0)
     ax.set_xlim(-0.2, n - 0.8)
 
 
@@ -150,13 +164,13 @@ def _end_labels(ax, items):
 
 
 def _draw_bo(ax, D, tracked):
-    x = range(len(D["frames"]))
+    x = _xs(D)[0]
     ends = []
     for b in tracked:
         v = [f["B"][b["i"]][b["j"]] for f in D["frames"]]
         c = _COL[b["kind"]]
         ax.plot(x, v, "-o", color=c, lw=1.8, ms=3.5)
-        ax.plot([D["ts"]], [v[D["ts"]]], "o", color="white", mec=c, mew=1.4, ms=5.5, zorder=3)
+        ax.plot([x[D["ts"]]], [v[D["ts"]]], "o", color="white", mec=c, mew=1.4, ms=5.5, zorder=3)
         ends.append((v[-1], b["label"], c))
     ax.axhline(0, color=_COL["spec"], lw=0.6, zorder=0)
     _path_axis(ax, D)
@@ -213,7 +227,7 @@ def _draw_bars(ax, D, tracked):
 
 def _draw_q(ax, D, tracked):
     atoms = sorted({a for b in tracked for a in (b["i"], b["j"])}) or list(range(min(len(D["atoms"]), 12)))
-    x = range(len(D["frames"]))
+    x = _xs(D)[0]
     ends = []
     for a in atoms:
         v = [f["q"][a] for f in D["frames"]]
@@ -229,7 +243,7 @@ def _draw_q(ax, D, tracked):
 
 
 def _draw_e(ax, D):
-    x = range(len(D["frames"]))
+    x = _xs(D)[0]
     E = D["energy"]
     for key, lab, col, ls in (("E", E.get("scf_label") or "SCF", _COL["ink"], "-"),
                               ("E2", E.get("refined_label") or "refined", _COL["lose"], "--")):
@@ -340,11 +354,41 @@ def _figures(D):
 # text shared by the PDF and the Markdown page
 # ---------------------------------------------------------------------------
 _BONDS = ("Imbalanced transition state: the channels agree, but individual bonds are at different progress "
-          "(per-bond spread above the tolerance), so a single early-or-late label does not describe every bond.")
-_VERDICT = {"imbalanced": "Imbalanced transition state: the bonding changes are not in step, so a single early-or-late "
-                          "label (Hammond's postulate) cannot describe it.",
-            "balanced": "Balanced transition state: every channel is at about the same progress, so one position "
-                        "describes it."}
+          "(per-bond spread above the tolerance), so n_TS is their weighted mean, not a position that every "
+          "bond shares.")
+_BALANCED = ("Balanced transition state: every channel is at about the same progress, so one position "
+             "describes it.")
+_VERDICT = {"imbalanced": "Imbalanced transition state: the bonding changes are not in step, so n_TS is a weighted "
+                          "mean of channels at different progress.",
+            "balanced": _BALANCED, "synchronous": _BALANCED}       # 'synchronous': reports made before 0.16
+_NOT_HAMMOND = ("Balance says whether the bonds move together. It is not a test of Hammond's postulate, which "
+                "compares n_TS with the Leffler alpha from the energies.")
+
+
+def _fb(S):
+    """Forming-breaking imbalance of a summary (stored as 'asynchronicity' before 0.16)."""
+    return S.get("fb_imbalance", S.get("asynchronicity"))
+
+
+def _hammond_line(D):
+    """One sentence on the Hammond-Leffler test, or '' without a Leffler alpha."""
+    En = D.get("energy") or {}
+    if En.get("alpha") is None or En.get("deviation") is None:
+        return ""
+    n, a, dev = D["summary"]["n_ts"], En["alpha"], En["deviation"]
+    if abs(dev) <= 0.1:
+        return f"Hammond-Leffler test: passed. n_TS = {n:.2f} agrees with the Leffler alpha = {a:.2f} (within 0.10)."
+    return (f"Hammond-Leffler test: not passed. n_TS = {n:.2f} is {'later' if dev > 0 else 'earlier'} than the "
+            f"Leffler alpha = {a:.2f} by {abs(dev):.2f}.")
+
+
+def _mpv_line(D):
+    M = D["summary"].get("mpv") or {}
+    if (M.get("n_bonds") or 0) < 2 or M.get("asynchronicity") is None:
+        return ""
+    return (f"Measures of Moyano, Pericàs and Valentí (1989) over the {M['n_bonds']} bonds with a weight of at "
+            f"least 1%: degree of advancement {M['advancement']:.2f}, absolute asynchronicity "
+            f"{M['asynchronicity']:.2f}.")
 
 
 def _key_rows(D):
@@ -353,7 +397,7 @@ def _key_rows(D):
     rows = [("position of the TS, n_TS", S["n_ts"], R.get("n_ts")),
             ("forming bonds done, n_form", S.get("n_forming_own"), R.get("n_forming_own")),
             ("breaking bonds done, n_break", S.get("n_breaking_own"), R.get("n_breaking_own")),
-            ("asynchronicity, n_break - n_form", S.get("asynchronicity"), R.get("asynchronicity"))]
+            ("forming-breaking imbalance, n_break - n_form", _fb(S), _fb(R))]
     if D.get("has_cls"):
         rows += [("sigma system done, n_sigma", ch.get("sigma"), rc.get("sigma")),
                  ("pi system done, n_pi", ch.get("pi"), rc.get("pi"))]
@@ -445,12 +489,15 @@ def write_markdown(D, path, html_name=None):
          + (f" Interactive version: [{html_name}]({html_name}) (download and open in a browser)." if html_name else ""),
          "", "## Transition state from bond orders", "", "| | forward | reverse |", "|---|---:|---:|"]
     for name, fwd, rev in _key_rows(D):
-        sg = name.startswith("asyn")
+        sg = name.startswith("forming-breaking")
         L.append(f"| {tex(name)} | {_f(fwd, sign=sg)} | {_f(rev, sign=sg)} |")
     Sm = D["summary"]
     bonds = Sm.get("reason") == "bonds" or (Sm.get("reason") is None and Sm.get("verdict") == "imbalanced"
                                             and (Sm.get("range") or 0) <= 0.1)
-    L += ["", _BONDS if bonds else _VERDICT.get(Sm.get("verdict"), ""), ""]
+    L += ["", _BONDS if bonds else _VERDICT.get(Sm.get("verdict"), ""), "", _NOT_HAMMOND, ""]
+    for extra in (_hammond_line(D), _mpv_line(D)):
+        if extra:
+            L += [extra, ""]
     for w in D.get("warnings") or []:
         L += [f"> **Check:** {w}", ""]
     L += [img("structures", "Reactant, transition state and product"),
@@ -509,24 +556,28 @@ def write_csv(D, stem):
     with open(stem + "_path.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         w.writerow(["point", "name", "role", "n", "n_form", "n_break", "n_sigma", "n_pi", "dE_kcal_mol",
-                    "dE_refined_kcal_mol"])
+                    "dE_refined_kcal_mol", "path_length_fraction", "n_sigma_form", "n_sigma_break", "n_pi_form",
+                    "n_pi_break"])
         for k, f in enumerate(F):
             role = "R" if k == 0 else "P" if k == len(F) - 1 else "TS" if k == D["ts"] else ""
             w.writerow([k + 1, names[k], role] + [("" if f.get(x) is None else f"{f[x]:.6g}") for x in
-                                                  ("n", "nf", "nb", "ns", "np", "E", "E2")])
+                                                  ("n", "nf", "nb", "ns", "np", "E", "E2", "s", "sf", "sb", "pf", "pb")])
     done.append(stem + "_path.csv")
     S = D["summary"]
     reason = S.get("reason") or ("bonds" if S.get("verdict") == "imbalanced" and (S.get("range") or 0) <= 0.1
                                  else "channels" if S.get("verdict") == "imbalanced" else "")
     with open(stem + "_summary.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
-        w.writerow(["title", "n_TS", "n_form", "n_break", "asynchronicity", "n_sigma", "n_pi", "range", "spread",
-                    "verdict", "reason"])
+        w.writerow(["title", "n_TS", "n_form", "n_break", "fb_imbalance", "n_sigma", "n_pi", "range", "spread",
+                    "verdict", "reason", "mpv_advancement", "mpv_asynchronicity", "mpv_bonds"])
         ch = S.get("channels") or {}
         w.writerow([D["title"]] + [("" if x is None else f"{x:.6g}") for x in
                                    (S.get("n_ts"), S.get("n_forming_own"), S.get("n_breaking_own"),
-                                    S.get("asynchronicity"), ch.get("sigma"), ch.get("pi"), S.get("range"),
-                                    S.get("spread"))] + [S.get("verdict") or "", reason])
+                                    _fb(S), ch.get("sigma"), ch.get("pi"), S.get("range"),
+                                    S.get("spread"))] + [S.get("verdict") or "", reason]
+                   + [("" if x is None else f"{x:.6g}") for x in
+                      ((S.get("mpv") or {}).get("advancement"), (S.get("mpv") or {}).get("asynchronicity"),
+                       (S.get("mpv") or {}).get("n_bonds"))])
     done.append(stem + "_summary.csv")
     pairs = _pairs(D)
     with open(stem + "_bond_orders.csv", "w", newline="", encoding="utf-8") as fh:

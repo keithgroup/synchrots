@@ -28,11 +28,11 @@ from pathlib import Path
 
 import numpy as np
 
-from .decompose import analyze_matrices, bonding, imbalance, imbalance_report
+from .decompose import analyze_matrices, bonding, identity_check, imbalance, imbalance_report
 from .gaussian import load_bond_orders, parse_geometry, read_output
 from .minpop import is_minpop_output, load_minpop
 
-__all__ = ["build_report", "build_report_from_matrices", "write_report", "main"]
+__all__ = ["build_report", "build_report_from_matrices", "rebuild_report", "write_report", "main"]
 
 
 # ---------------------------------------------------------------------------
@@ -482,13 +482,17 @@ def build_report_from_matrices(labels, points, ts=None, symbols=None, title=None
     cls = (R["classes"], T["classes"], P["classes"]) if has_cls else None
     res = analyze_matrices(R["bo"], T["bo"], P["bo"], labels=labels, cls=cls)
     b, im, hm = res["bonding"], res["imbalance"], res["hammond"]
+    ident = identity_check(R["bo"], T["bo"], P["bo"])
+    if ident["message"]:
+        warnings.append(ident["message"])
     # the reverse reaction P -> R through the same transition state, from the same code
     rcls = (P["classes"], T["classes"], R["classes"]) if has_cls else None
     rres = analyze_matrices(P["bo"], T["bo"], R["bo"], labels=labels, cls=rcls)
     rim = rres["imbalance"]
     reverse = {"n_ts": _num(rres["bonding"]["n_ts"]),
                "n_forming_own": _num(rim.get("n_forming_own")), "n_breaking_own": _num(rim.get("n_breaking_own")),
-               "asynchronicity": _num(rim.get("asynchronicity")),
+               "fb_imbalance": _num(rim.get("fb_imbalance")),
+               "asynchronicity": _num(rim.get("fb_imbalance")),          # name used before 0.16
                "channels": {k: _num(v) for k, v in (rres["hammond"].get("channels") or {}).items()},
                "verdict": rres["hammond"].get("verdict"), "reason": rres["hammond"].get("reason")}
     has_e = all(p["energy"] is not None for p in pts)
@@ -532,6 +536,13 @@ def build_report_from_matrices(labels, points, ts=None, symbols=None, title=None
                        "refined_label": (refined_label or "refined") if refined is not None else None,
                        "sets": sets})
 
+    # path coordinate: cumulative displacement of the aligned geometries, as a fraction of the total
+    if geom and n > 3:
+        step = [0.0] + [float(np.sqrt(((pts[k]["xyz"] - pts[k - 1]["xyz"]) ** 2).sum())) for k in range(1, n)]
+        tot_s = sum(step)
+        arc = [float(x) / tot_s for x in np.cumsum(step)] if tot_s > 0 else None
+    else:
+        arc = None
     # every path point through the same formulas, in place of the TS
     frames = []
     for k, p in enumerate(pts):
@@ -548,6 +559,11 @@ def build_report_from_matrices(labels, points, ts=None, symbols=None, title=None
             "n": _num(bk["n_ts"]),
             "nf": _num(ik.get("n_forming_own")), "nb": _num(ik.get("n_breaking_own")),
             "ns": _num(own.get("sigma")), "np": _num(own.get("pi")),
+            "sf": _num((ik.get("class_form_own") or {}).get("sigma")),
+            "sb": _num((ik.get("class_break_own") or {}).get("sigma")),
+            "pf": _num((ik.get("class_form_own") or {}).get("pi")),
+            "pb": _num((ik.get("class_break_own") or {}).get("pi")),
+            "s": None if arc is None else round(arc[k], 5),
             "E": round((p["energy"] - R["energy"]) * K, 2) if has_e else None,
             "E2": round((E2[k] - E2[0]) * K, 2) if E2[k] is not None else None,
             "q": [round(float(v), 4) for v in p["charges"]] if has_q else None,
@@ -577,7 +593,16 @@ def build_report_from_matrices(labels, points, ts=None, symbols=None, title=None
             "n_ts": _num(b["n_ts"]), "forming": _num(b["forming"]), "breaking": _num(b["breaking"]),
             "w_forming": _num(b["w_forming"]), "w_breaking": _num(b["w_breaking"]),
             "n_forming_own": _num(im.get("n_forming_own")), "n_breaking_own": _num(im.get("n_breaking_own")),
-            "asynchronicity": _num(im.get("asynchronicity")), "spread": _num(im.get("spread")),
+            "fb_imbalance": _num(im.get("fb_imbalance")),
+            "asynchronicity": _num(im.get("fb_imbalance")),             # name used before 0.16
+            "spread": _num(im.get("spread")),
+            "sigma_pair": {"forming": _num((im.get("class_form_own") or {}).get("sigma")),
+                           "breaking": _num((im.get("class_break_own") or {}).get("sigma"))},
+            "pi_pair": {"forming": _num((im.get("class_form_own") or {}).get("pi")),
+                        "breaking": _num((im.get("class_break_own") or {}).get("pi"))},
+            "mpv": {k: (int(v) if k == "n_bonds" else _num(v)) for k, v in (im.get("mpv") or {}).items()},
+            "identity": {"is": ident["identity"], "ok": ident["ok"], "sum": _num(ident["sum"])},
+            "min_bo": round(float(min(p["bo"][np.triu_indices(N, 1)].min() for p in pts)), 3),
             "verdict": hm.get("verdict"), "reason": hm.get("reason"), "tol": _num(hm.get("tol")),
             "range": _num(hm.get("range")),
             "early": hm.get("early"), "late": hm.get("late"),
@@ -590,6 +615,44 @@ def build_report_from_matrices(labels, points, ts=None, symbols=None, title=None
     }
     payload = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
     return _TEMPLATE.replace("__TITLE__", _esc(data["title"])).replace("__DATA__", payload)
+
+
+def rebuild_report(html, **kw):
+    """
+    Rebuild a report written by an earlier SynchroTS from the data it carries.
+
+    Every report holds its bond orders, sigma and pi matrices, geometries, charges and energies, so
+    the analysis and the page can be made again with the present code, without the calculation
+    outputs. `html` is the text of the old report; keyword arguments override what it stored
+    (title=, track=, min_weight=, ...). Returns the new HTML text.
+    """
+    from .export import report_data
+    D = report_data(html)
+    F = D["frames"]
+    K = 627.5095
+    labels = [a["label"] for a in D["atoms"]]
+    pts = []
+    for f in F:
+        pts.append({"bo": np.asarray(f["B"], float),
+                    "classes": {c: np.asarray(m, float) for c, m in f["Bc"].items()} if f.get("Bc") else None,
+                    "xyz": np.asarray(f["xyz"], float) if f.get("xyz") is not None else None,
+                    "energy": f["E"] / K if f.get("E") is not None else None,
+                    "charges": f.get("q")})
+    En = D.get("energy") or {}
+    refined = None
+    if any(f.get("E2") is not None for f in F):
+        if all(f.get("E2") is not None for f in F):
+            refined = [f["E2"] / K for f in F]
+        else:
+            refined = [F[0]["E2"] / K, F[D["ts"]]["E2"] / K, F[-1]["E2"] / K]
+    args = dict(ts=D["ts"], symbols=[a["sym"] for a in D["atoms"]], title=D.get("title"),
+                source=D.get("source", "bond-order matrices"), files=D.get("files"), note=D.get("note"),
+                names=[f.get("tag") for f in F], refined=refined, refined_label=En.get("refined_label"),
+                scf_label=En.get("scf_label") or "SCF",
+                sigma_unit=(D.get("units") or {}).get("sigma", 1.0), pi_unit=(D.get("units") or {}).get("pi", 1.0),
+                track=[f"{labels[i]}-{labels[j]}" for i, j in (D.get("track") or [])] or None)
+    args.update(kw)
+    return build_report_from_matrices(labels, pts, **args)
 
 
 def _esc(s):
@@ -658,7 +721,21 @@ def main(argv=None):
                     help="also write these formats next to the HTML file, comma-separated: pdf, md, xyz, csv, "
                          "json, or all. GitHub shows pdf and md; pdf and md need matplotlib")
     ap.add_argument("-o", "--out", default="report.html", help="HTML file to write (default report.html)")
+    ap.add_argument("--rebuild", action="store_true",
+                    help="the files given are reports written by an earlier SynchroTS: make each one again "
+                         "with this version, from the data inside it, and write it in place (or to --out "
+                         "for a single file). The calculation outputs are not needed")
     a = ap.parse_args(argv)
+    if a.rebuild:
+        from .export import export_report
+        for f in a.outputs:
+            html = rebuild_report(Path(f).read_text(encoding="utf-8"), **({"title": a.title} if a.title else {}))
+            out = Path(a.out) if len(a.outputs) == 1 and a.out != "report.html" else Path(f)
+            out.write_text(html, encoding="utf-8")
+            if a.export:
+                export_report(html, str(out.with_suffix("")), formats=a.export, html_name=out.name)
+            print(f"rebuilt {out}")
+        return
     energies = [float(x) for x in Path(a.energies).read_text().split()] if a.energies else None
     charges = np.loadtxt(a.charges, ndmin=2) if a.charges else None
     out = write_report(a.outputs, out=a.out, xyz=a.xyz, ts=a.ts, title=a.title,
@@ -716,6 +793,7 @@ input[type=range]{flex:1;accent-color:var(--ink);min-width:80px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
 .seg button{border:0;border-radius:0;padding:3px 10px;font-size:13px}.seg button.on{background:var(--ink);color:#fff}
 .hd{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.segs{display:flex;flex-wrap:wrap;gap:8px 30px;align-items:center}.segl{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--mute);white-space:nowrap}
 table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
 th,td{text-align:right;padding:4px 8px;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left}
 th{font-weight:600;color:var(--mute);font-size:12.5px}
@@ -796,6 +874,7 @@ pre{white-space:pre-wrap;font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;
   <div id="dirs"></div>
   <p class="verdict" id="verdict"></p>
   <p class="verdict" id="everdict" style="display:none"></p>
+  <p class="note" id="mpvnote"></p>
   <div id="warn"></div>
   <div class="track">
    <div class="trh"><b>Bonds to track</b><span>Tick the atom pairs to follow. The 3D view, the bond-order diagram, the bars and the charges show these.</span></div>
@@ -829,11 +908,11 @@ pre{white-space:pre-wrap;font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;
   <h2>Progress map</h2>
   <div class="hd"><p class="sub" id="mapsub"></p><div class="seg" id="mapseg"></div></div>
   <svg id="map" viewBox="0 0 420 400"></svg>
-  <p class="note">On the diagonal, both sets of bonds are at the same fraction of their change (synchronous). The distance of the transition state from the diagonal is the asynchronicity.</p>
+  <p class="note">On the diagonal, both sets of bonds are at the same fraction of their change (in step). The distance of the transition state from the diagonal is the imbalance between the two sets.</p>
  </section>
  <section class="card c7" id="sbo">
   <div class="hd"><div><h2>Bond orders along the path</h2><p class="sub"><span id="bosub"></span> One line per bond. Colored lines carry the reaction; gray lines are bonds that stay as they are.</p></div>
-   <div class="seg" id="boseg"></div></div>
+   <div class="segs"><span class="segl">bond order <span class="seg" id="boseg"></span></span><span class="segl" id="xsegl">horizontal axis <span class="seg" id="xseg" title="horizontal axis of the three path plots"></span></span></div></div>
   <svg id="bo" viewBox="0 0 660 360"></svg>
  </section>
  <section class="card c5" id="sbars">
@@ -933,20 +1012,29 @@ $("subtitle").textContent=`${NA} atoms, ${NF} path points from ${D.source}. The 
  const k=[[f2(S.n_ts),NTS+": position of the transition state (0 = reactant, 1 = product)"]];
  if(S.n_forming_own!=null)k.push([pct(S.n_forming_own),tex(TX`n_{\mathrm{form}}`)+": forming bonds done at the TS"]);
  if(S.n_breaking_own!=null)k.push([pct(S.n_breaking_own),tex(TX`n_{\mathrm{break}}`)+": breaking bonds done at the TS"]);
- if(S.asynchronicity!=null)k.push([(S.asynchronicity>0?"+":"−")+f2(Math.abs(S.asynchronicity)),"asynchronicity, "+tex(TX`n_{\mathrm{break}}-n_{\mathrm{form}}`)]);
+ const FB=S.fb_imbalance!=null?S.fb_imbalance:S.asynchronicity;
+ if(FB!=null)k.push([(FB>0?"+":"−")+f2(Math.abs(FB)),"forming–breaking imbalance, "+tex(TX`n_{\mathrm{break}}-n_{\mathrm{form}}`)]);
  if(D.has_cls&&S.channels.sigma!=null)k.push([pct(S.channels.sigma)+" / "+pct(S.channels.pi),tex(TX`n_{\sigma}`)+" / "+tex(TX`n_{\pi}`)+": σ and π systems done at the TS"]);
  const En=D.energy;if(En&&En.alpha!=null)k.push([f2(En.alpha),"Leffler "+tex(TX`\alpha`)+` of the forward reaction, from ${En.label} energies`]);
  $("kpis").innerHTML=k.map(x=>`<div class="kpi"><b>${x[0]}</b><span>${x[1]}</span></div>`).join("");
  const v=$("verdict"),im=S.verdict==="imbalanced";v.classList.add(im?"im":"sy");
  const lead=D.bonds.filter(b=>b.ratio!=null).sort((a,b)=>b.ratio-a.ratio);
- let s=im&&(S.reason?S.reason==="bonds":S.range<=0.1)&&lead.length>1?`<b>Imbalanced transition state.</b> The channels agree (they differ by ${f2(S.range)}), but the individual bonds are not in step: they are between ${pct(lead[lead.length-1].ratio)} and ${pct(lead[0].ratio)} done, a per-bond spread of ${f2(S.spread)}. ${NTS} = ${f2(S.n_ts)} is their weighted mean, not a position that every bond shares, so a single early-or-late label (Hammond's postulate) does not describe every bond.`
-  :im?`<b>Imbalanced transition state.</b> The bonding changes are not in step: the ${NAME[S.late]||S.late} channel is ${pct(S.channels[S.late])} done while the ${NAME[S.early]||S.early} channel is ${pct(S.channels[S.early])} done. A single early-or-late label (Hammond's postulate) cannot describe this transition state; ${NTS} = ${f2(S.n_ts)} is a weighted mean of channels that disagree by ${f2(S.range)}.`
-  :`<b>Synchronous transition state.</b> All bonding channels are at about the same fraction of their change (they differ by ${f2(S.range)}), so ${NTS} = ${f2(S.n_ts)} is a meaningful single position: ${S.n_ts<0.4?"early (reactant-like)":S.n_ts>0.6?"late (product-like)":"central"}.`;
+ let s=im&&(S.reason?S.reason==="bonds":S.range<=0.1)&&lead.length>1?`<b>Imbalanced transition state.</b> The channels agree (they differ by ${f2(S.range)}), but the individual bonds are not in step: they are between ${pct(lead[lead.length-1].ratio)} and ${pct(lead[0].ratio)} done, a per-bond spread of ${f2(S.spread)}. ${NTS} = ${f2(S.n_ts)} is their weighted mean, not a position that every bond shares.`
+  :im?`<b>Imbalanced transition state.</b> The bonding changes are not in step: the ${NAME[S.late]||S.late} channel is ${pct(S.channels[S.late])} done while the ${NAME[S.early]||S.early} channel is ${pct(S.channels[S.early])} done. ${NTS} = ${f2(S.n_ts)} is a weighted mean of channels that differ by ${f2(S.range)}.`
+  :`<b>Balanced transition state.</b> All bonding channels are at about the same fraction of their change (they differ by ${f2(S.range)}), so ${NTS} = ${f2(S.n_ts)} is one position that they share: ${S.n_ts<0.4?"early (reactant-like)":S.n_ts>0.6?"late (product-like)":"central"}.`;
  if(lead.length>1)s+=` Leading bond: ${lead[0].label} (${pct(lead[0].ratio)}). Lagging bond: ${lead[lead.length-1].label} (${pct(lead[lead.length-1].ratio)}).`;
+ if(S.sigma_pair&&S.sigma_pair.forming!=null&&S.sigma_pair.breaking!=null)s+=` σ bonds: ${pct(S.sigma_pair.forming)} formed, ${pct(S.sigma_pair.breaking)} broken.`;
+ if(S.pi_pair&&S.pi_pair.forming!=null&&S.pi_pair.breaking!=null)s+=` π bonds: ${pct(S.pi_pair.forming)} formed, ${pct(S.pi_pair.breaking)} broken.`;
+ s+=` Balance says whether the bonds move together. It is not a test of Hammond's postulate`+(D.energy&&D.energy.alpha!=null?"; that test is in the energy layer below.":", which needs energies.");
  v.innerHTML=s;
+ {const M=S.mpv,notes=[];
+  if(M&&M.n_bonds>1&&M.asynchronicity!=null)notes.push(`Measures of Moyano, Pericàs and Valentí (1989) over the ${M.n_bonds} bonds with a weight of at least 1%: degree of advancement ${f2(M.advancement)} (plain average of the per-bond progress; ${NTS} is the weighted average) and absolute asynchronicity ${f2(M.asynchronicity)} (0 when all bonds are in step).`);
+  if(S.min_bo!=null&&S.min_bo<-0.02)notes.push(`Negative bond orders (down to ${S.min_bo.toFixed(2)}) are antibonding interactions between the two atoms.`);
+  notes.push("Progress values are ratios of bond-order changes, so they do not depend on the scale of the bond orders (a single bond need not be 1).");
+  $("mpvnote").innerHTML=notes.join(" ")}
   if(En){let e=`<b>Energy layer (${En.label}).</b> Forward barrier ${tex(TX`\Delta E^{\ddagger}_{\mathrm{f}}`)} = ${kc(En.barrier)}, reverse barrier ${tex(TX`\Delta E^{\ddagger}_{\mathrm{r}}`)} = ${kc(En.barrier_rev)} and reaction energy ${tex(TX`\Delta E_{\mathrm{rxn}}`)} = ${kc(En.reaction)} kcal/mol`+(En.dE0!=null?`; intrinsic barrier ${tex(TX`\Delta E^{\ddagger}_{0}`)} = ${kc(En.dE0)} kcal/mol. `:". ");
   if(En.alpha!=null){e+=`Marcus theory gives a Leffler ${tex(TX`\alpha`)} of ${f2(En.alpha)}, the position of the transition state on the energy scale. `+
-    (Math.abs(En.deviation)<=0.1?`${NTS} = ${f2(S.n_ts)} agrees with it.`:`${NTS} = ${f2(S.n_ts)} is ${En.deviation>0?"later":"earlier"} than ${tex(TX`\alpha`)} by ${f2(Math.abs(En.deviation))}.`)+
+    (Math.abs(En.deviation)<=0.1?`<b>Hammond–Leffler test: passed.</b> ${NTS} = ${f2(S.n_ts)} agrees with ${tex(TX`\alpha`)} (within 0.10).`:`<b>Hammond–Leffler test: not passed.</b> ${NTS} = ${f2(S.n_ts)} is ${En.deviation>0?"later":"earlier"} than ${tex(TX`\alpha`)} by ${f2(Math.abs(En.deviation))}.`)+
     (En.controlling?` The ${NAME[En.controlling]||En.controlling} channel (${pct(S.channels[En.controlling])}) is closest to ${tex(TX`\alpha`)}, so the energy follows it; the ${NAME[En.deviating]||En.deviating} channel (${pct(S.channels[En.deviating])}) is farthest.`:"")}
   else e+=`The Leffler ${tex(TX`\alpha`)} is not defined for these energies (${En.region==="none"?"no barrier above the product, or no Marcus root":En.region+" region"}).`;
   $("everdict").innerHTML=e;$("everdict").style.display="block"}
@@ -956,7 +1044,7 @@ $("subtitle").textContent=`${NA} atoms, ${NF} path points from ${D.source}. The 
   $("dirs").innerHTML="<table><tr><th>direction</th>"+cols.map(c=>"<th>"+tex(c[0])+"</th>").join("")+"</tr>"+
    "<tr><td>forward, R → P</td>"+cols.map(c=>"<td>"+f2(c[1])+"</td>").join("")+"</tr>"+
    "<tr><td>reverse, P → R</td>"+cols.map(c=>"<td>"+f2(c[2])+"</td>").join("")+"</tr></table>"+
-   `<p class="note">The reverse reaction passes through the same transition state, so its ${tex(TX`n_{\mathrm{TS}}`)} is one minus the forward value. The bonds that form in one direction break in the other: the reverse ${tex(TX`n_{\mathrm{form}}`)} is one minus the forward ${tex(TX`n_{\mathrm{break}}`)}, and the reverse ${tex(TX`n_{\mathrm{break}}`)} is one minus the forward ${tex(TX`n_{\mathrm{form}}`)}. The asynchronicity is the same in both directions. The tiles, the map and the bars show the forward direction.</p>`}
+   `<p class="note">The reverse reaction passes through the same transition state, so its ${tex(TX`n_{\mathrm{TS}}`)} is one minus the forward value. The bonds that form in one direction break in the other: the reverse ${tex(TX`n_{\mathrm{form}}`)} is one minus the forward ${tex(TX`n_{\mathrm{break}}`)}, and the reverse ${tex(TX`n_{\mathrm{break}}`)} is one minus the forward ${tex(TX`n_{\mathrm{form}}`)}. The forming–breaking imbalance is the same in both directions. The tiles, the map and the bars show the forward direction.</p>`}
  $("rep").textContent=D.report;
  $("tbl").innerHTML=`<table><tr><th>bond A–B</th><th>kind</th><th>change R to P, ${tex(TX`\Delta B_{AB}`)}</th><th>done at TS, ${tex(TX`r_{AB}`)}</th><th>weight, ${tex(TX`w_{AB}`)}</th><th>share of ${NTS}, ${tex(TX`c_{AB}`)}</th></tr>`+
   D.bonds.map(b=>`<tr><td>${b.label}</td><td>${b.kind}</td><td>${b.dP>0?"+":""}${b.dP.toFixed(3)}</td><td>${pct(b.ratio)}</td><td>${b.weight.toFixed(3)}</td><td>${b.contrib.toFixed(3)}</td></tr>`).join("")+"</table>";
@@ -1050,20 +1138,27 @@ let boMode="total";
 function seg(id,opts,cur,cb){const s=$(id);s.innerHTML="";opts.forEach(o=>{const b=document.createElement("button");b.textContent=o[1];greek(b);if(o[0]===cur)b.className="on";b.onclick=()=>cb(o[0]);s.appendChild(b)})}
 function boVal(k,i,j){return boMode==="total"?F[k].B[i][j]:F[k].Bc[boMode][i][j]}
 function niceStep(r){const p=Math.pow(10,Math.floor(Math.log10(r/5))),m=r/5/p;return(m<1.5?1:m<3.5?2:m<7.5?5:10)*p}
+/* x axis of the path plots: equally spaced points, path length, or the progress n */
+const XS={k:F.map((_,k)=>k/(NF-1)),s:F.every(f=>f.s!=null)?F.map(f=>f.s):null,n:F.every((f,k)=>f.n!=null&&(k===0||f.n>F[k-1].n+1e-9))?F.map(f=>f.n):null};
+let xMode=XS.s?"s":"k";
+function xf(k){const a=XS[xMode]||XS.k,i=Math.max(0,Math.min(NF-2,Math.floor(k)));return a[i]+(a[i+1]-a[i])*(k-i)}
+const XLAB={k:"reaction path (points equally spaced)",s:"reaction path (fraction of the total atomic displacement)",n:"progress n along the path"};
+function xseg(){const o=[["k","points"]];if(XS.s)o.push(["s","path length"]);if(XS.n)o.push(["n","progress n"]);
+ if(o.length>1)seg("xseg",o,xMode,m=>{xMode=m;drawBO();drawE();drawQ();cursor()});else $("xsegl").style.display="none"}
 let boGeom=null;
-function drawBO(){
+function drawBO(){xseg();
  const sv=$("bo");sv.innerHTML="";const W=660,H=360,L=52,Rm=118,T=14,Bm=44,pw=W-L-Rm,ph=H-T-Bm;
  seg("boseg",D.has_cls?[["total","total"],["sigma","σ"],["pi","π"]]:[["total","total"]],boMode,m=>{boMode=m;drawBO();cursor()});
  const lines=[];
  for(let i=0;i<NA;i++)for(let j=i+1;j<NA;j++){const v=F.map((_,k)=>boVal(k,i,j)),k=tracked.has(i+"-"+j)?kindOf[i+"-"+j]:null,mx=Math.max(...v.map(Math.abs));
   if(tracked.has(i+"-"+j)?mx>=0.02:(!focus&&mx>=0.25))lines.push({i,j,v,k,label:D.atoms[i].label+"–"+D.atoms[j].label})}
  let lo=0,hi=0;lines.forEach(l=>l.v.forEach(x=>{lo=Math.min(lo,x);hi=Math.max(hi,x)}));const pad=(hi-lo)*.06||.1;hi+=pad;if(lo<0)lo-=pad;
- const X=k=>L+pw*k/(NF-1),Y=v=>T+ph*(1-(v-lo)/(hi-lo));boGeom={X,T,ph};
+ const X=k=>L+pw*xf(k),Y=v=>T+ph*(1-(v-lo)/(hi-lo));boGeom={X,T,ph};
  const st=niceStep(hi-lo);for(let v=Math.ceil(lo/st)*st;v<=hi+1e-9;v+=st){el(sv,"line",{x1:L,x2:L+pw,y1:Y(v),y2:Y(v),stroke:Math.abs(v)<1e-9?COL.mute:COL.line,"stroke-width":Math.abs(v)<1e-9?1:.7});
   el(sv,"text",{x:L-8,y:Y(v)+4,"text-anchor":"end",class:"sm"},(Math.abs(v)<1e-9?0:v).toFixed(st<1?1:0))}
  F.forEach((f,k)=>{const main=k===0||k===D.ts||k===NF-1;el(sv,"line",{x1:X(k),x2:X(k),y1:T,y2:T+ph,stroke:COL.line,"stroke-width":main?1:.5,"stroke-dasharray":main?"":"2 4"});
   if(main)el(sv,"text",{x:X(k),y:T+ph+18,"text-anchor":"middle","font-weight":600},f.name==="R"?"Reactant":f.name==="P"?"Product":"TS")});
- el(sv,"text",{x:L+pw/2,y:H-6,"text-anchor":"middle",class:"mute sm"},"reaction path");
+ el(sv,"text",{x:L+pw/2,y:H-6,"text-anchor":"middle",class:"mute sm"},XLAB[xMode]);
  texSvg(sv,{x:16,y:T+ph/2,"text-anchor":"middle",transform:`rotate(-90 16 ${T+ph/2})`},boMode==="total"?TX`B_{AB}`:boMode==="sigma"?TX`B^{\sigma}_{AB}`:TX`B^{\pi}_{AB}`);
  const path=l=>l.v.map((v,k)=>(k?"L":"M")+X(k).toFixed(1)+" "+Y(v).toFixed(1)).join("");
  lines.filter(l=>!l.k).forEach(l=>el(sv,"path",{d:path(l),fill:"none",stroke:COL.spec,"stroke-width":1.4}));
@@ -1086,7 +1181,7 @@ function drawE(){
  sv.setAttribute("viewBox",`0 0 ${W} ${H}`);sv.style.maxWidth=wide?"820px":"";
  const A=F.map(f=>f.E),B=F.map(f=>f.E2),hasA=A.every(v=>v!=null),hasB=B.some(v=>v!=null),all=A.concat(B).filter(v=>v!=null);
  let lo=Math.min(0,...all),hi=Math.max(0,...all);const pad=(hi-lo)*.08||1;lo-=pad;hi+=pad;
- const X=k=>L+pw*k/(NF-1),Y=v=>T+ph*(1-(v-lo)/(hi-lo)),st=niceStep(hi-lo);eGeom={X,T,ph};
+ const X=k=>L+pw*xf(k),Y=v=>T+ph*(1-(v-lo)/(hi-lo)),st=niceStep(hi-lo);eGeom={X,T,ph};
  for(let v=Math.ceil(lo/st)*st;v<=hi+1e-9;v+=st){el(sv,"line",{x1:L,x2:L+pw,y1:Y(v),y2:Y(v),stroke:Math.abs(v)<1e-9?COL.mute:COL.line,"stroke-width":Math.abs(v)<1e-9?1:.7});
   el(sv,"text",{x:L-8,y:Y(v)+4,"text-anchor":"end",class:"sm"},(Math.abs(v)<1e-9?0:v).toFixed(st<1?1:0))}
  F.forEach((f,k)=>{const main=k===0||k===D.ts||k===NF-1;if(main){el(sv,"line",{x1:X(k),x2:X(k),y1:T,y2:T+ph,stroke:COL.line});
@@ -1115,12 +1210,12 @@ function drawQ(){
   return{i,v,label:a.label,d,act:rng>=0.03}}).filter(l=>!focus||foc.has(l.i));
  const showLab=l=>foc.has(l.i)||NA<=12;
  let lo=0,hi=0;lines.forEach(l=>l.v.forEach(x=>{lo=Math.min(lo,x);hi=Math.max(hi,x)}));const pad=(hi-lo)*.07||.1;hi+=pad;lo-=pad;
- const X=k=>L+pw*k/(NF-1),Y=v=>T+ph*(1-(v-lo)/(hi-lo));qGeom={X};
+ const X=k=>L+pw*xf(k),Y=v=>T+ph*(1-(v-lo)/(hi-lo));qGeom={X};
  const st=niceStep(hi-lo);for(let v=Math.ceil(lo/st)*st;v<=hi+1e-9;v+=st){el(sv,"line",{x1:L,x2:L+pw,y1:Y(v),y2:Y(v),stroke:Math.abs(v)<1e-9?COL.mute:COL.line,"stroke-width":Math.abs(v)<1e-9?1:.7});
   el(sv,"text",{x:L-8,y:Y(v)+4,"text-anchor":"end",class:"sm"},(Math.abs(v)<1e-9?"0":(v>0?"+":"")+v.toFixed(st<0.1?2:1)))}
  F.forEach((f,k)=>{const main=k===0||k===D.ts||k===NF-1;el(sv,"line",{x1:X(k),x2:X(k),y1:T,y2:T+ph,stroke:COL.line,"stroke-width":main?1:.5,"stroke-dasharray":main?"":"2 4"});
   if(main)el(sv,"text",{x:X(k),y:T+ph+18,"text-anchor":"middle","font-weight":600},f.name==="R"?"Reactant":f.name==="P"?"Product":"TS")});
- el(sv,"text",{x:L+pw/2,y:H-6,"text-anchor":"middle",class:"mute sm"},"reaction path");
+ el(sv,"text",{x:L+pw/2,y:H-6,"text-anchor":"middle",class:"mute sm"},XLAB[xMode]);
  texSvg(sv,{x:16,y:T+ph/2,"text-anchor":"middle",transform:`rotate(-90 16 ${T+ph/2})`},TX`q_{A}`," (e)");
  const col=l=>!l.act?COL.spec:Math.abs(l.d)<0.01?COL.ink:l.d<0?QC.neg:QC.pos;
  const path=l=>l.v.map((v,k)=>(k?"L":"M")+X(k).toFixed(1)+" "+Y(v).toFixed(1)).join("");
@@ -1142,27 +1237,33 @@ function drawMap(){
  const sv=$("map");sv.innerHTML="";const opts=[];
  if(S.n_forming_own!=null&&S.n_breaking_own!=null)opts.push(["fb","forming / breaking"]);
  if(D.has_cls&&S.channels.sigma!=null&&S.channels.pi!=null)opts.push(["sp","σ / π"]);
+ if(D.has_cls&&F[D.ts].sf!=null&&F[D.ts].sb!=null)opts.push(["ss","σ forming / σ breaking"]);
+ if(D.has_cls&&F[D.ts].pf!=null&&F[D.ts].pb!=null)opts.push(["pp","π forming / π breaking"]);
  seg("mapseg",opts,mapMode,m=>{mapMode=m;drawMap();cursor()});
  if(mapMode==="none"){$("mapsub").textContent="";el(sv,"text",{x:210,y:190,"text-anchor":"middle",class:"mute"},"This reaction has only one set of bonds (all forming or all breaking),");
   el(sv,"text",{x:210,y:208,"text-anchor":"middle",class:"mute"},"so there is no second axis to plot against.");mapGeom=null;return}
- const kx=mapMode==="fb"?"nf":"ns",ky=mapMode==="fb"?"nb":"np",nx=mapMode==="fb"?"forming bonds":"σ system",ny=mapMode==="fb"?"breaking bonds":"π system";
- $("mapsub").textContent=mapMode==="fb"?"How far the forming bonds are against how far the breaking bonds are.":"How far the σ system is against how far the π system is.";
+ const MM={fb:{kx:"nf",ky:"nb",nx:"forming bonds",ny:"breaking bonds",tx:TX`n_{\mathrm{form}}`,ty:TX`n_{\mathrm{break}}`,sub:"How far the forming bonds are against how far the breaking bonds are.",up:"breaking runs ahead",upn:"(dissociative)",dn:"forming runs ahead",dnn:"(associative)"},
+  sp:{kx:"ns",ky:"np",nx:"σ system",ny:"π system",tx:TX`n_{\sigma}`,ty:TX`n_{\pi}`,sub:"How far the σ system is against how far the π system is.",up:"π runs ahead",upn:"",dn:"σ runs ahead",dnn:""},
+  ss:{kx:"sf",ky:"sb",nx:"forming σ bonds",ny:"breaking σ bonds",tx:TX`n_{\sigma,\mathrm{form}}`,ty:TX`n_{\sigma,\mathrm{break}}`,sub:"How far the forming σ bonds are against how far the breaking σ bonds are. For a sigmatropic shift this is the pair that tells a tight transition state from a loose one.",up:"σ breaking runs ahead",upn:"(loose)",dn:"σ forming runs ahead",dnn:"(tight)"},
+  pp:{kx:"pf",ky:"pb",nx:"forming π bonds",ny:"breaking π bonds",tx:TX`n_{\pi,\mathrm{form}}`,ty:TX`n_{\pi,\mathrm{break}}`,sub:"How far the forming π bonds are against how far the breaking π bonds are.",up:"π breaking runs ahead",upn:"",dn:"π forming runs ahead",dnn:""}}[mapMode];
+ const kx=MM.kx,ky=MM.ky,nx=MM.nx,ny=MM.ny;
+ $("mapsub").textContent=MM.sub;
  const pts=F.map(f=>[f[kx],f[ky]]);let lo=-0.08,hi=1.08;pts.forEach(p=>p.forEach(v=>{if(v!=null){lo=Math.min(lo,v-.06);hi=Math.max(hi,v+.06)}}));
  const L=54,T=16,sz=318,X=v=>L+sz*(v-lo)/(hi-lo),Y=v=>T+sz*(1-(v-lo)/(hi-lo));mapGeom={X,Y,kx,ky};
  el(sv,"rect",{x:X(0),y:Y(1),width:X(1)-X(0),height:Y(0)-Y(1),fill:"#f6f5f0",stroke:COL.line});
  /* tinted corners: who runs ahead */
- el(sv,"path",{d:`M${X(0)} ${Y(0)}L${X(0)} ${Y(1)}L${X(1)} ${Y(1)}Z`,fill:mapMode==="fb"?COL.breaking:COL.anti,opacity:.07});
+ el(sv,"path",{d:`M${X(0)} ${Y(0)}L${X(0)} ${Y(1)}L${X(1)} ${Y(1)}Z`,fill:mapMode==="sp"?COL.anti:COL.breaking,opacity:.07});
  el(sv,"path",{d:`M${X(0)} ${Y(0)}L${X(1)} ${Y(0)}L${X(1)} ${Y(1)}Z`,fill:COL.forming,opacity:.07});
  for(const v of[0,.25,.5,.75,1]){el(sv,"line",{x1:X(v),x2:X(v),y1:Y(0),y2:Y(1),stroke:COL.line,"stroke-width":.6});el(sv,"line",{x1:X(0),x2:X(1),y1:Y(v),y2:Y(v),stroke:COL.line,"stroke-width":.6});
   el(sv,"text",{x:X(v),y:Y(lo)+15>T+sz+15?T+sz+15:T+sz+15,"text-anchor":"middle",class:"sm"},Math.round(v*100)+"%");el(sv,"text",{x:L-7,y:Y(v)+4,"text-anchor":"end",class:"sm"},Math.round(v*100)+"%")}
  el(sv,"line",{x1:X(0),y1:Y(0),x2:X(1),y2:Y(1),stroke:COL.mute,"stroke-width":1.2,"stroke-dasharray":"5 4"});
- el(sv,"text",{x:X(.5)+8,y:Y(.5)+16,class:"mute sm",transform:`rotate(-45 ${X(.5)+8} ${Y(.5)+16})`,"text-anchor":"middle"},"synchronous");
- el(sv,"text",{x:X(.03),y:Y(.93),class:"sm",style:`fill:${mapMode==="fb"?COL.breaking:COL.anti}`},mapMode==="fb"?"breaking runs ahead":"π runs ahead");
- el(sv,"text",{x:X(.03),y:Y(.93)+14,class:"mute sm"},mapMode==="fb"?"(dissociative)":"");
- el(sv,"text",{x:X(.97),y:Y(.10),class:"sm","text-anchor":"end",style:`fill:${COL.forming}`},mapMode==="fb"?"forming runs ahead":"σ runs ahead");
- el(sv,"text",{x:X(.97),y:Y(.10)+14,class:"mute sm","text-anchor":"end"},mapMode==="fb"?"(associative)":"");
- texSvg(sv,{x:L+sz/2,y:T+sz+36,"text-anchor":"middle"},mapMode==="fb"?TX`n_{\mathrm{form}}`:TX`n_{\sigma}`,": "+nx+", fraction of change done");
- texSvg(sv,{x:15,y:T+sz/2,"text-anchor":"middle",transform:`rotate(-90 15 ${T+sz/2})`},mapMode==="fb"?TX`n_{\mathrm{break}}`:TX`n_{\pi}`,": "+ny+", fraction done");
+ el(sv,"text",{x:X(.5)+8,y:Y(.5)+16,class:"mute sm",transform:`rotate(-45 ${X(.5)+8} ${Y(.5)+16})`,"text-anchor":"middle"},"in step");
+ el(sv,"text",{x:X(.03),y:Y(.93),class:"sm",style:`fill:${mapMode==="sp"?COL.anti:COL.breaking}`},MM.up);
+ el(sv,"text",{x:X(.03),y:Y(.93)+14,class:"mute sm"},MM.upn);
+ el(sv,"text",{x:X(.97),y:Y(.10),class:"sm","text-anchor":"end",style:`fill:${COL.forming}`},MM.dn);
+ el(sv,"text",{x:X(.97),y:Y(.10)+14,class:"mute sm","text-anchor":"end"},MM.dnn);
+ texSvg(sv,{x:L+sz/2,y:T+sz+36,"text-anchor":"middle"},MM.tx,": "+nx+", fraction of change done");
+ texSvg(sv,{x:15,y:T+sz/2,"text-anchor":"middle",transform:`rotate(-90 15 ${T+sz/2})`},MM.ty,": "+ny+", fraction done");
  const ok=pts.map(p=>p[0]!=null&&p[1]!=null);
  el(sv,"path",{d:pts.map((p,k)=>ok[k]?(k&&ok[k-1]?"L":"M")+X(p[0]).toFixed(1)+" "+Y(p[1]).toFixed(1):"").join(""),fill:"none",stroke:COL.ink,"stroke-width":D.interpolated?1.3:2,"stroke-dasharray":D.interpolated?"2 4":""});
  pts.forEach((p,k)=>{if(!ok[k])return;const m=k===0||k===D.ts||k===NF-1;el(sv,"circle",{cx:X(p[0]),cy:Y(p[1]),r:k===D.ts?6.5:m?4.5:2.8,fill:k===D.ts?COL.ink:"#fff",stroke:COL.ink,"stroke-width":1.6});

@@ -262,19 +262,33 @@ def imbalance(BO_R, BO_TS, BO_P, cls=None, min_weight=1e-2):
     Per bond, progress r_ij = dT_ij / dP_ij and weight w_ij = dP_ij^2 / sum dP^2;
     n_TS = sum w r is their weighted mean. Returned:
 
-      spread         sqrt(sum w (r - n_TS)^2): 0 for a synchronous TS (every bond
+      spread         sqrt(sum w (r - n_TS)^2): 0 when the bonds are in step (every bond
                      at the same fraction of its change), large when some bonds
                      are nearly done while others have barely started
       n_forming_own  progress of the forming set on its own change,
                      sum_{dP>0} dT dP / sum_{dP>0} dP^2
       n_breaking_own same for the breaking set
-      asynchronicity n_breaking_own - n_forming_own; > 0: bond breaking runs
-                     ahead of bond forming (dissociative TS), < 0 associative
+      fb_imbalance   n_breaking_own - n_forming_own, the forming-breaking
+                     imbalance; > 0: bond breaking runs ahead of bond forming
+                     (dissociative TS), < 0 associative. Releases before 0.16
+                     called this 'asynchronicity'; that key is kept with the
+                     same value. Since Moyano, Pericas and Valenti (J. Org.
+                     Chem. 1989, 54, 573) "asynchronicity" names the scatter
+                     of the per-bond progress (see 'mpv')
       leading / lagging  the significant bonds (weight >= min_weight) with
                      the highest / lowest progress: (i, j, r, w)
       class_own      {cls: own-channel progress} when class matrices are given
                      (cls = (cls_R, cls_TS, cls_P)); NaN for a class with no
                      product change
+      class_form_own / class_break_own
+                     {cls: progress of the forming / breaking pairs of that
+                     class on their own change}; for a sigmatropic shift the
+                     sigma pair is the forming against the breaking sigma bond
+      mpv            the two measures of Moyano, Pericas and Valenti (1989)
+                     over the significant bonds, for comparison:
+                     'advancement' (plain mean of the per-bond progress),
+                     'asynchronicity' (A = sum |r_i - r_av| / r_av / (2n - 2),
+                     0 when all bonds are in step) and 'n_bonds'
       bonds          list of (i, j, r, w) for all significant bonds
     """
     R, T, P = _off(BO_R), _off(BO_TS), _off(BO_P)
@@ -287,7 +301,10 @@ def imbalance(BO_R, BO_TS, BO_P, cls=None, min_weight=1e-2):
     with np.errstate(divide="ignore", invalid="ignore"):
         r = np.where(W > 0, dT / dP, np.nan)
     mask = W >= min_weight
-    spread = float(np.sqrt(np.nansum(W * (r - n_ts) ** 2)))
+    # sum w (r - n_TS)^2 = sum (dT - n_TS dP)^2 / sum dP^2. Written this way it also counts a pair whose
+    # bond order moves at the TS and returns (dP = 0), so the value does not jump when a tiny dP rounds
+    # to zero, as it does in bond orders stored to a few decimals.
+    spread = float(np.sqrt(((dT - n_ts * dP) ** 2).sum() / tot))
 
     def own(sel):
         den = float((dP[sel] * dP[sel]).sum())
@@ -298,101 +315,178 @@ def imbalance(BO_R, BO_TS, BO_P, cls=None, min_weight=1e-2):
     bonds = [(int(i), int(j), float(r[i, j]), float(2 * W[i, j]))
              for i, j in zip(*iu) if mask[i, j]]
     bonds.sort(key=lambda b: -b[2])
-    class_own = {}
+    class_own, class_form, class_break = {}, {}, {}
     if cls is not None:
         cR, cT, cP = cls
         for c in cT:
             dTc, dPc = _off(cT[c]) - _off(cR[c]), _off(cP[c]) - _off(cR[c])
             den = float((dPc * dPc).sum())
             class_own[c] = float((dTc * dPc).sum() / den) if den > 1e-12 * tot else np.nan
+            for store, sel in ((class_form, dPc > 0), (class_break, dPc < 0)):
+                d2 = float((dPc[sel] * dPc[sel]).sum())
+                # a set that carries under 1% of the total change is noise
+                store[c] = float((dTc[sel] * dPc[sel]).sum() / d2) if d2 > min_weight * tot else np.nan
     return {"n_ts": n_ts, "spread": spread, "ratio": r, "weight": W,
             "n_forming_own": n_form, "n_breaking_own": n_break,
-            "asynchronicity": n_break - n_form,
+            "fb_imbalance": n_break - n_form,
+            "asynchronicity": n_break - n_form,       # name used before 0.16
             "leading": bonds[0] if bonds else None,
             "lagging": bonds[-1] if bonds else None,
-            "bonds": bonds, "class_own": class_own}
+            "bonds": bonds, "class_own": class_own,
+            "class_form_own": class_form, "class_break_own": class_break,
+            "mpv": mpv_measures([b[2] for b in bonds])}
+
+
+def mpv_measures(progress):
+    """
+    The transition-state measures of Moyano, Pericas and Valenti (J. Org. Chem.
+    1989, 54, 573) from a list of per-bond progress values (their dB_i):
+
+      advancement     dB_av, the plain average (their degree of advancement)
+      asynchronicity  A = [1 / (2n - 2)] sum_i |dB_i - dB_av| / dB_av (their
+                      absolute asynchronicity): 0 when all bonds are in step
+      n_bonds         n
+
+    The 1989 paper applies them to the bonds "directly involved", chosen by
+    hand. imbalance() passes the bonds that carry at least min_weight of the
+    total change. n_TS differs from the advancement by its weights.
+    """
+    r = np.asarray([x for x in progress if np.isfinite(x)], float)
+    n = len(r)
+    if n == 0:
+        return {"advancement": np.nan, "asynchronicity": np.nan, "n_bonds": 0}
+    av = float(r.mean())
+    A = float(np.abs(r - av).sum() / av / (2 * n - 2)) if n > 1 and abs(av) > 1e-12 else np.nan
+    return {"advancement": av, "asynchronicity": A, "n_bonds": n}
+
+
+def identity_check(BO_R, BO_TS, BO_P, tol=0.02, tol_n=0.03):
+    """
+    Symmetry test for an identity reaction.
+
+    A reaction is taken as an identity reaction when reactant and product hold
+    the same set of bond orders (their sorted off-diagonal elements agree
+    within tol). A symmetric transition state then sits at n_TS = 0.5, and the
+    forming and breaking progress add to 1. A larger deviation means the
+    structure given as the TS is not the symmetric saddle point: one of a
+    mirror pair of saddle points, a path point next to the TS, or a wrong
+    structure.
+
+    Returns {'identity', 'n_ts', 'sum', 'ok', 'message'}; 'ok' is None when
+    the reaction is not an identity reaction.
+    """
+    R, T, P = _off(BO_R), _off(BO_TS), _off(BO_P)
+    iu = np.triu_indices(R.shape[0], 1)
+    ident = bool(np.abs(np.sort(R[iu]) - np.sort(P[iu])).max() <= tol)
+    dT, dP = T - R, P - R
+    tot = float((dP * dP).sum())
+    n = float((dT * dP).sum() / tot) if tot > 0 else np.nan
+
+    def own(sel):
+        den = float((dP[sel] * dP[sel]).sum())
+        return float((dT[sel] * dP[sel]).sum() / den) if den > 0 else np.nan
+
+    total = own(dP > 0) + own(dP < 0)
+    if not ident or not np.isfinite(n):
+        return {"identity": False, "n_ts": n, "sum": total, "ok": None, "message": None}
+    ok = abs(n - 0.5) <= tol_n and (not np.isfinite(total) or abs(total - 1.0) <= 2 * tol_n)
+    msg = None if ok else (
+        f"Identity reaction (reactant and product hold the same bond orders), but the transition "
+        f"state is not symmetric: n_TS = {n:.2f} where 0.50 is expected, and forming plus breaking "
+        f"progress = {total:.2f} where 1.00 is expected. Check that the structure labelled TS is the "
+        f"saddle point and that the path runs through it.")
+    return {"identity": True, "n_ts": n, "sum": total, "ok": bool(ok), "message": msg}
 
 
 def hammond_bond_order(im, tol=0.10):
     """
-    Energy-free Hammond test from the bond-order imbalance.
+    Balance test: do all bonding channels sit at the same progress?
 
-    Hammond's postulate, stated in bond orders, says the transition state has
-    one position along the R -> P coordinate: every bonding change should have
-    progressed by the same fraction, and that fraction is n_TS. The channels
-    measured by imbalance() (forming set, breaking set, and the symmetry
-    classes when present) test this directly:
+    The channels measured by imbalance() (forming set, breaking set, and the
+    symmetry classes when present) each have their own progress. The test
+    compares them, and it uses no energies:
 
       channels     {name: own progress}
       range        max - min over the channels
-      violation    lower bound on how far Hammond is broken for at least one
-                   channel: the postulate can hold for at most one position,
-                   and the channel farthest from it is off by >= range / 2
-      verdict      'synchronous' (range <= tol and per-bond spread <= tol):
-                   n_TS is a well-defined Hammond position, the postulate
-                   can hold;
-                   'imbalanced' otherwise. With range > tol no single
-                   position exists and the postulate is violated for every
-                   channel but at most one. With range <= tol but spread >
-                   tol the channels agree and individual bonds do not
+      half_range   range / 2: whatever single position is chosen, at least
+                   one channel is this far from it ('violation' is the same
+                   number under the name used before 0.16)
+      verdict      'balanced' (range <= tol and per-bond spread <= tol): one
+                   position, n_TS, describes every channel and bond;
+                   'imbalanced' otherwise
       reason       why the verdict is 'imbalanced': 'channels' (range > tol,
                    the channels disagree) or 'bonds' (range <= tol but
                    spread > tol: the channels agree, individual bonds do
-                   not); None for a synchronous verdict
+                   not); None for a balanced verdict
       tol          the tolerance used
       early / late the channel with the smallest / largest progress
       spread       the per-bond weighted spread from imbalance()
 
-    Which channel the energy follows cannot be decided from bond orders; the
-    test says whether a violation is forced and how large it must be.
+    Balance and the Hammond postulate are separate questions. The postulate
+    relates the position of the transition state to the reaction energy, so
+    testing it needs energies: compare n_TS with the Leffler alpha
+    (synchrots.leffler.compare_with_alpha). An imbalanced transition state
+    can still have n_TS equal to alpha, and many do.
+
+    Releases before 0.16 called the balanced verdict 'synchronous'.
     """
     chan = {"forming": im["n_forming_own"], "breaking": im["n_breaking_own"]}
     chan.update({k: v for k, v in im["class_own"].items() if np.isfinite(v)})
     chan = {k: v for k, v in chan.items() if np.isfinite(v)}
     if not chan:
-        return {"channels": {}, "range": np.nan, "violation": np.nan,
+        return {"channels": {}, "range": np.nan, "violation": np.nan, "half_range": np.nan,
                 "verdict": "undetermined", "reason": None, "tol": tol, "early": None, "late": None,
                 "spread": im["spread"], "n_ts": im["n_ts"]}
     lo, hi = min(chan, key=chan.get), max(chan, key=chan.get)
     rng = chan[hi] - chan[lo]
-    verdict = "synchronous" if rng <= tol and im["spread"] <= tol else "imbalanced"
-    reason = None if verdict == "synchronous" else "channels" if rng > tol else "bonds"
+    verdict = "balanced" if rng <= tol and im["spread"] <= tol else "imbalanced"
+    reason = None if verdict == "balanced" else "channels" if rng > tol else "bonds"
     return {"channels": chan, "range": float(rng), "violation": float(rng / 2.0),
+            "half_range": float(rng / 2.0),
             "verdict": verdict, "reason": reason, "tol": tol, "early": lo, "late": hi,
             "spread": im["spread"], "n_ts": im["n_ts"]}
 
 
+balance_test = hammond_bond_order   # the name that says what it tests
+
+
 def imbalance_report(res, tol=0.10):
-    """Text report of imbalance() and hammond_bond_order() for an analyze_reaction() result."""
+    """Text report of imbalance() and the balance test for an analyze_reaction() result."""
     im, hb = res.get("imbalance"), res.get("hammond")
     if im is None:
         return "no imbalance analysis available"
     lab = res["labels"]
+    fb = im.get("fb_imbalance", im.get("asynchronicity"))
     lines = [f"n_TS                 : {im['n_ts']:.2f}",
              f"per-bond spread      : {im['spread']:.2f}   (0 = every bond at the same progress)",
              "channel progress     : " + "  ".join(f"{k} {v:.2f}" for k, v in hb["channels"].items()),
-             f"asynchronicity       : {im['asynchronicity']:+.2f}   (breaking minus forming)"]
+             f"f/b imbalance        : {fb:+.2f}   (breaking minus forming progress)"]
     if im["leading"] and im["lagging"]:
         i, j, r, w = im["leading"]; k, l, r2, w2 = im["lagging"]
         lines.append(f"leading bond         : {lab[i]}-{lab[j]} at {r:.2f} (weight {w:.2f});  "
                      f"lagging bond: {lab[k]}-{lab[l]} at {r2:.2f} (weight {w2:.2f})")
-    if hb["verdict"] == "synchronous":
-        lines.append(f"Hammond              : synchronous; n_TS = {im['n_ts']:.2f} is a single "
-                     f"transition-state position and the postulate can hold.")
+    if hb["verdict"] in ("balanced", "synchronous"):
+        lines.append(f"balance              : balanced; the channels agree within {hb['range']:.2f}, so "
+                     f"n_TS = {im['n_ts']:.2f} is one position that every channel shares.")
     elif hb.get("reason", "channels") == "bonds" and im["leading"] and im["lagging"]:
         # the channels agree; the imbalance is between individual bonds
         i, j, r, _ = im["leading"]; k, l, r2, _ = im["lagging"]
-        lines.append(f"Hammond              : imbalanced; the channels agree (they span {hb['range']:.2f}) "
+        lines.append(f"balance              : imbalanced; the channels agree (they span {hb['range']:.2f}) "
                      f"but the bonds do not: per-bond spread {im['spread']:.2f}, from {lab[k]}-{lab[l]} at "
                      f"{r2:.2f} to {lab[i]}-{lab[j]} at {r:.2f}. n_TS = {im['n_ts']:.2f} is their weighted "
                      f"mean, not a position that every bond shares.")
     elif hb["verdict"] == "imbalanced":
-        lines.append(f"Hammond              : imbalanced; channels span {hb['range']:.2f} "
+        lines.append(f"balance              : imbalanced; channels span {hb['range']:.2f} "
                      f"({hb['early']} {hb['channels'][hb['early']]:.2f} to {hb['late']} "
-                     f"{hb['channels'][hb['late']]:.2f}). No single TS position exists; the "
-                     f"postulate is violated by at least {hb['violation']:.2f} for every channel "
-                     f"but at most one. n_TS = {im['n_ts']:.2f} is their weighted mean, not a "
-                     f"Hammond position.")
+                     f"{hb['channels'][hb['late']]:.2f}). n_TS = {im['n_ts']:.2f} is their weighted "
+                     f"mean; at least one channel is {hb['range'] / 2:.2f} away from any single position.")
+    lines.append("Hammond-Leffler      : not tested here; it needs energies. Compare n_TS with the "
+                 "Leffler alpha (synchrots.leffler).")
+    mp = im.get("mpv")
+    if mp and mp["n_bonds"] > 1 and np.isfinite(mp["asynchronicity"]):
+        lines.append(f"1989 measures        : degree of advancement {mp['advancement']:.2f}, absolute "
+                     f"asynchronicity {mp['asynchronicity']:.2f} (Moyano, Pericas, Valenti; "
+                     f"{mp['n_bonds']} bonds)")
     return "\n".join(lines)
 
 
@@ -404,7 +498,7 @@ def analyze_by_class(cls_R, cls_TS, cls_P, min_change=1e-6, **kw):
     matrices B_c at R, TS and P.
 
     The class's own n_TS here equals own_progress in bonding_by_class(); its
-    forming/breaking split, asynchronicity, leading and lagging bonds are the
+    forming/breaking split, forming-breaking imbalance, leading and lagging bonds are the
     class-internal versions of the total-matrix quantities. A class with no
     product change (sum dP_c^2 < min_change) is skipped.
 
@@ -435,10 +529,10 @@ def class_summary(res, labels=None):
         print(f"n_TS,{c:<5s} (own) : {d['n_ts']:.4f}   forming {d['forming']:.4f} "
               f"(weight {d['w_forming']:.3f})   breaking {d['breaking']:.4f} "
               f"(weight {d['w_breaking']:.3f})")
-        asyn = (f"{im['asynchronicity']:+.3f}" if np.isfinite(im['asynchronicity'])
+        asyn = (f"{im['fb_imbalance']:+.3f}" if np.isfinite(im['fb_imbalance'])
                 else "n/a (one set only)")
-        print(f"asynchronicity    : {asyn}   spread {im['spread']:.3f}   "
-              f"Hammond {hb['verdict']}" + (f" (channels agree within {hb['range']:.2f}; bonds differ)"
+        print(f"f/b imbalance     : {asyn}   spread {im['spread']:.3f}   "
+              f"{hb['verdict']}" + (f" (channels agree within {hb['range']:.2f}; bonds differ)"
                                             if hb.get('reason') == 'bonds' else
                                             f" (channels span {hb['range']:.2f})"
                                             if hb['verdict'] == 'imbalanced' else ""))
@@ -554,7 +648,7 @@ def summary(res):
             names = [f"{res['labels'][i]}-{res['labels'][j]}" for i, j in v]
             print(f"  {k:24s} {names}")
     if res.get("imbalance") is not None:
-        print("--- imbalance / Hammond (bond orders only) -----------------------")
+        print("--- balance of the transition state (bond orders only) -----------")
         print(imbalance_report(res))
     if res.get("class_analysis"):
         class_summary(res)

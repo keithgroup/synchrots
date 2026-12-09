@@ -41,6 +41,9 @@ from .decompose import (
     class_table,
     imbalance,
     hammond_bond_order,
+    balance_test,
+    mpv_measures,
+    identity_check,
     imbalance_report,
     analyze_by_class,
     class_summary,
@@ -54,10 +57,10 @@ from .decompose import (
 )
 
 from .decompose import analyse_by_class, analyse_files, analyse_matrices, analyse_reaction  # old spellings
-from .report import build_report, build_report_from_matrices, write_report
+from .report import build_report, build_report_from_matrices, rebuild_report, write_report
 from .export import export_report, report_data
 
-__version__ = "0.15.2"
+__version__ = "0.16.2"
 __author__ = "Chinmay V. Mhatre, Barbaro Zulueta, John A. Keith"
 
 __all__ = [
@@ -69,9 +72,9 @@ __all__ = [
     "bonding_by_class", "class_table",
     "pauling_from_xyz", "wiberg_from_gaussian", "mayer_from_gaussian",
     "reaxff_from_lammps", "load_matrix", "load_three",
-    "imbalance", "hammond_bond_order", "imbalance_report",
+    "imbalance", "hammond_bond_order", "balance_test", "mpv_measures", "identity_check", "imbalance_report",
     "intrinsic_barrier", "leffler_alpha", "compare_with_alpha", "alpha_table", "leffler_from_csv", "alpha_pivot",
     "analyze_by_class", "class_summary", "analyze_matrices", "analyze_files",
     "analyse_by_class", "analyse_matrices", "analyse_files", "analyse_reaction",
-    "build_report", "build_report_from_matrices", "write_report", "export_report", "report_data",
+    "build_report", "build_report_from_matrices", "rebuild_report", "write_report", "export_report", "report_data",
 ]
