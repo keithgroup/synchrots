@@ -14,7 +14,7 @@ authors:
     affiliation: University of Pittsburgh
 repository-code: "https://github.com/keithgroup/synchrots"
 license: MIT
-version: 0.16.4
+version: 0.16.5
 date-released: 2026-12-09
 references:
   - type: article

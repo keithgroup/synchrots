@@ -424,8 +424,11 @@ def identity_check(BO_R, BO_TS, BO_P, tol=0.02, tol_n=0.03, elements=None):
     msg = None if ok else (
         f"Identity reaction (reactant and product are the same species), but the transition "
         f"state is not symmetric: n_TS = {n:.2f} where 0.50 is expected, and forming plus breaking "
-        f"progress = {total:.2f} where 1.00 is expected. Check that the structure labelled TS is the "
-        f"saddle point and that the path runs through it.")
+        f"progress = {total:.2f} where 1.00 is expected. Two causes are possible. The reaction "
+        f"is stepwise at this level: the structure is one of two mirror-image saddle points with an "
+        f"intermediate between them, and its n_TS belongs to one step. Or the structure labelled TS "
+        f"is not the saddle point. An IRC from it and an optimization of the symmetric midpoint tell "
+        f"the two apart.")
     return {"identity": True, "n_ts": n, "sum": total, "ok": bool(ok), "message": msg}
 
 
