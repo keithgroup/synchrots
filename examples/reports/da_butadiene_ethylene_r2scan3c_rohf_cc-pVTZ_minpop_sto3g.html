@@ -157,6 +157,7 @@ pre{white-space:pre-wrap;font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;
   <div class="hd"><p class="sub" id="mapsub"></p><div class="seg" id="mapseg"></div></div>
   <svg id="map" viewBox="0 0 420 400"></svg>
   <p class="note">On the diagonal, both sets of bonds are at the same fraction of their change (in step). The distance of the transition state from the diagonal is the imbalance between the two sets.</p>
+  <p class="note" id="mapout"></p>
  </section>
  <section class="card c7" id="sbo">
   <div class="hd"><div><h2>Bond orders along the path</h2><p class="sub"><span id="bosub"></span> One line per bond. Colored lines carry the reaction; gray lines are bonds that stay as they are.</p></div>
@@ -197,6 +198,10 @@ const COL={forming:css("--form"),breaking:css("--brk"),spec:css("--spec"),anti:c
 const F=D.frames,NF=F.length,NA=D.atoms.length,S=D.summary;
 const kc=v=>(v<0?"−":"")+Math.abs(v).toFixed(1);
 const f2=x=>x==null?"n/a":x.toFixed(2), pct=x=>x==null?"n/a":Math.round(100*x)+"%";
+/* a progress value is a ratio of bond-order changes: it passes 100% (or 0%) where a bond order passes its product (or reactant) value */
+const OUT=x=>x!=null&&(x>1.005||x<-0.005);
+const chDone=x=>x==null?"n/a":x>1.005?`past its product value (${pct(x)})`:x<-0.005?`behind its reactant value (${pct(x)})`:`${pct(x)} done`;
+const tileDone=(x,what)=>x>1.005?what+" past their product value at the TS":x<-0.005?what+" behind their reactant value at the TS":what+" done at the TS";
 /* ---- every atom pair: change R to P, weight in n_TS, share, progress; then the set of tracked bonds ---- */
 const PAIR={},kindOf={},wOf={};
 (function(){const R=F[0].B,T0=F[D.ts].B,P=F[NF-1].B;let norm=0;
@@ -258,8 +263,8 @@ $("subtitle").textContent=`${NA} atoms, ${NF} path points from ${D.source}. The 
 (function(){
  const NTS=tex(TX`n_{\mathrm{TS}}`),NAME={forming:"forming",breaking:"breaking",sigma:"σ",pi:"π"};
  const k=[[f2(S.n_ts),NTS+": position of the transition state (0 = reactant, 1 = product)"]];
- if(S.n_forming_own!=null)k.push([pct(S.n_forming_own),tex(TX`n_{\mathrm{form}}`)+": forming bonds done at the TS"]);
- if(S.n_breaking_own!=null)k.push([pct(S.n_breaking_own),tex(TX`n_{\mathrm{break}}`)+": breaking bonds done at the TS"]);
+ if(S.n_forming_own!=null)k.push([pct(S.n_forming_own),tex(TX`n_{\mathrm{form}}`)+": "+tileDone(S.n_forming_own,"forming bonds")]);
+ if(S.n_breaking_own!=null)k.push([pct(S.n_breaking_own),tex(TX`n_{\mathrm{break}}`)+": "+tileDone(S.n_breaking_own,"breaking bonds")]);
  const FB=S.fb_imbalance!=null?S.fb_imbalance:S.asynchronicity;
  if(FB!=null)k.push([(FB>0?"+":"−")+f2(Math.abs(FB)),"forming–breaking imbalance, "+tex(TX`n_{\mathrm{break}}-n_{\mathrm{form}}`)]);
  if(D.has_cls&&S.channels.sigma!=null)k.push([pct(S.channels.sigma)+" / "+pct(S.channels.pi),tex(TX`n_{\sigma}`)+" / "+tex(TX`n_{\pi}`)+": σ and π systems done at the TS"]);
@@ -268,7 +273,7 @@ $("subtitle").textContent=`${NA} atoms, ${NF} path points from ${D.source}. The 
  const v=$("verdict"),im=S.verdict==="imbalanced";v.classList.add(im?"im":"sy");
  const lead=D.bonds.filter(b=>b.ratio!=null).sort((a,b)=>b.ratio-a.ratio);
  let s=im&&(S.reason?S.reason==="bonds":S.range<=0.1)&&lead.length>1?`<b>Imbalanced transition state.</b> The channels agree (they differ by ${f2(S.range)}), but the individual bonds are not in step: they are between ${pct(lead[lead.length-1].ratio)} and ${pct(lead[0].ratio)} done, a per-bond spread of ${f2(S.spread)}. ${NTS} = ${f2(S.n_ts)} is their weighted mean, not a position that every bond shares.`
-  :im?`<b>Imbalanced transition state.</b> The bonding changes are not in step: the ${NAME[S.late]||S.late} channel is ${pct(S.channels[S.late])} done while the ${NAME[S.early]||S.early} channel is ${pct(S.channels[S.early])} done. ${NTS} = ${f2(S.n_ts)} is a weighted mean of channels that differ by ${f2(S.range)}.`
+  :im?`<b>Imbalanced transition state.</b> The bonding changes are not in step: the ${NAME[S.late]||S.late} channel is ${chDone(S.channels[S.late])} while the ${NAME[S.early]||S.early} channel is ${chDone(S.channels[S.early])}. ${NTS} = ${f2(S.n_ts)} is a weighted mean of channels that differ by ${f2(S.range)}.`
   :`<b>Balanced transition state.</b> All bonding channels are at about the same fraction of their change (they differ by ${f2(S.range)}), so ${NTS} = ${f2(S.n_ts)} is one position that they share: ${S.n_ts<0.4?"early (reactant-like)":S.n_ts>0.6?"late (product-like)":"central"}.`;
  if(lead.length>1)s+=` Leading bond: ${lead[0].label} (${pct(lead[0].ratio)}). Lagging bond: ${lead[lead.length-1].label} (${pct(lead[lead.length-1].ratio)}).`;
  if(S.sigma_pair&&S.sigma_pair.forming!=null&&S.sigma_pair.breaking!=null)s+=` σ bonds: ${pct(S.sigma_pair.forming)} formed, ${pct(S.sigma_pair.breaking)} broken.`;
@@ -279,6 +284,11 @@ $("subtitle").textContent=`${NA} atoms, ${NF} path points from ${D.source}. The 
   if(M&&M.n_bonds>1&&M.asynchronicity!=null)notes.push(`Measures of Moyano, Pericàs and Valentí (1989) over the ${M.n_bonds} bonds with a weight of at least 1%: degree of advancement ${f2(M.advancement)} (plain average of the per-bond progress; ${NTS} is the weighted average) and absolute asynchronicity ${f2(M.asynchronicity)} (0 when all bonds are in step).`);
   if(S.min_bo!=null&&S.min_bo<-0.02)notes.push(`Negative bond orders (down to ${S.min_bo.toFixed(2)}) are antibonding interactions between the two atoms.`);
   notes.push("Progress values are ratios of bond-order changes, so they do not depend on the scale of the bond orders (a single bond need not be 1).");
+  {const CH=[["nf","forming"],["nb","breaking"],["sf","σ forming"],["sb","σ breaking"],["pf","π forming"],["pb","π breaking"]],hit=[];
+   CH.forEach(([k,nm])=>{let hiK=-1,loK=-1;F.forEach((f,i)=>{const v=f[k];if(v==null)return;if(v>1.02&&(hiK<0||v>F[hiK][k]))hiK=i;if(v<-0.02&&(loK<0||v<F[loK][k]))loK=i});
+    const at=i=>i===D.ts?"the transition state":"path point "+F[i].name;
+    if(hiK>=0)hit.push(`the ${nm} bonds reach ${pct(F[hiK][k])} at ${at(hiK)}`);if(loK>=0)hit.push(`the ${nm} bonds reach ${pct(F[loK][k])} at ${at(loK)}`)});
+   if(hit.length)notes.push(`<b>Progress outside 0 to 100%.</b> Here ${hit.slice(0,4).join("; ")}. This is not an error. A bond order need not move steadily between its reactant and product values: where it passes the product value on the way (a broken bond that turns more antibonding than it is in the product, or a forming bond that is briefly stronger), its progress passes 100%, and where it first moves away from the product value its progress is below 0%. Read such a value as "past the product value" or "behind the reactant value", not as a percentage done.`)}
   $("mpvnote").innerHTML=notes.join(" ")}
   if(En){let e=`<b>Energy layer (${En.label}).</b> Forward barrier ${tex(TX`\Delta E^{\ddagger}_{\mathrm{f}}`)} = ${kc(En.barrier)}, reverse barrier ${tex(TX`\Delta E^{\ddagger}_{\mathrm{r}}`)} = ${kc(En.barrier_rev)} and reaction energy ${tex(TX`\Delta E_{\mathrm{rxn}}`)} = ${kc(En.reaction)} kcal/mol`+(En.dE0!=null?`; intrinsic barrier ${tex(TX`\Delta E^{\ddagger}_{0}`)} = ${kc(En.dE0)} kcal/mol. `:". ");
   if(En.alpha!=null){e+=`Marcus theory gives a Leffler ${tex(TX`\alpha`)} of ${f2(En.alpha)}, the position of the transition state on the energy scale. `+
@@ -504,6 +514,13 @@ function drawMap(){
  el(sv,"path",{d:`M${X(0)} ${Y(0)}L${X(1)} ${Y(0)}L${X(1)} ${Y(1)}Z`,fill:COL.forming,opacity:.07});
  for(const v of[0,.25,.5,.75,1]){el(sv,"line",{x1:X(v),x2:X(v),y1:Y(0),y2:Y(1),stroke:COL.line,"stroke-width":.6});el(sv,"line",{x1:X(0),x2:X(1),y1:Y(v),y2:Y(v),stroke:COL.line,"stroke-width":.6});
   el(sv,"text",{x:X(v),y:Y(lo)+15>T+sz+15?T+sz+15:T+sz+15,"text-anchor":"middle",class:"sm"},Math.round(v*100)+"%");el(sv,"text",{x:L-7,y:Y(v)+4,"text-anchor":"end",class:"sm"},Math.round(v*100)+"%")}
+ {const xs=pts.map(p=>p[0]).filter(v=>v!=null),ys=pts.map(p=>p[1]).filter(v=>v!=null),M=Math.max(...xs,...ys),m=Math.min(...xs,...ys),
+   band=(x,y,w,h)=>el(sv,"rect",{x,y,width:w,height:h,fill:COL.mute,opacity:.1}),ex={x:X(lo),y:Y(hi),w:X(hi)-X(lo),h:Y(lo)-Y(hi)},say=[];
+  if(Math.max(...ys)>1.02)band(ex.x,ex.y,ex.w,Y(1)-ex.y);if(Math.min(...ys)<-0.02)band(ex.x,Y(0),ex.w,ex.y+ex.h-Y(0));
+  if(Math.max(...xs)>1.02)band(X(1),ex.y,ex.x+ex.w-X(1),ex.h);if(Math.min(...xs)<-0.02)band(ex.x,ex.y,X(0)-ex.x,ex.h);
+  if(M>1.02)say.push(`above 100% (up to ${pct(M)}) a bond order has passed its product value`);
+  if(m<-0.02)say.push(`below 0% (down to ${pct(m)}) it has moved away from the product value before turning toward it`);
+  $("mapout").textContent=say.length?"Gray bands lie outside 0 to 100%: "+say.join("; ")+". This is not an error (see the note under the verdict).":""}
  el(sv,"line",{x1:X(0),y1:Y(0),x2:X(1),y2:Y(1),stroke:COL.mute,"stroke-width":1.2,"stroke-dasharray":"5 4"});
  el(sv,"text",{x:X(.5)+8,y:Y(.5)+16,class:"mute sm",transform:`rotate(-45 ${X(.5)+8} ${Y(.5)+16})`,"text-anchor":"middle"},"in step");
  el(sv,"text",{x:X(.03),y:Y(.93),class:"sm",style:`fill:${mapMode==="sp"?COL.anti:COL.breaking}`},MM.up);
@@ -529,7 +546,7 @@ function drawBars(){
  el(sv,"line",{x1:X(0),x2:X(0),y1:6,y2:bs.length*rh+10,stroke:COL.mute});
  bs.forEach((b,r)=>{const y=12+r*rh,c=kcol(b.kind);el(sv,"text",{x:L-10,y:y+15,"text-anchor":"end","font-weight":600},b.label);
   el(sv,"rect",{x:Math.min(X(0),X(b.contrib)),y:y+2,width:Math.max(1.5,Math.abs(X(b.contrib)-X(0))),height:rh-12,fill:c,rx:2});
-  el(sv,"text",{x:Math.max(X(0),X(b.contrib))+7,y:y+15,class:"sm"},b.contrib.toFixed(2)+(b.kind==="same"?"  (no net change)":"  ("+pct(b.ratio)+" done)"))});
+  el(sv,"text",{x:Math.max(X(0),X(b.contrib))+7,y:y+15,class:"sm"},b.contrib.toFixed(2)+(b.kind==="same"?"  (no net change)":OUT(b.ratio)?"  ("+pct(b.ratio)+(b.ratio>1?", past product)":", behind reactant)"):"  ("+pct(b.ratio)+" done)"))});
  texSvg(sv,{x:10,y:H-8,class:"sm"},TX`c_{AB}`,`: the bonds shown carry ${f2(shownBonds().reduce((a,b)=>a+b.contrib,0))} of ${f2(S.n_ts)}.`);
 }
 

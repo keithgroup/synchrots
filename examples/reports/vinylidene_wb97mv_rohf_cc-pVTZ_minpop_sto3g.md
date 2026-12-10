@@ -1,6 +1,6 @@
 # vinylidene: MinPop bond orders, RHF/cc-pVTZ wave function (STO-3G minimal-basis projection), ωB97M-V geometries
 
-4 atoms, 3 path points, bond orders from MinPop reports. Interactive version: [vinylidene_wb97mv_rohf_cc-pVTZ_minpop_sto3g.html](vinylidene_wb97mv_rohf_cc-pVTZ_minpop_sto3g.html) (download and open in a browser).
+4 atoms, 13 path points, bond orders from MinPop reports. Interactive version: [vinylidene_wb97mv_rohf_cc-pVTZ_minpop_sto3g.html](vinylidene_wb97mv_rohf_cc-pVTZ_minpop_sto3g.html) (download and open in a browser).
 
 ## Transition state from bond orders
 
@@ -16,6 +16,8 @@
 Imbalanced transition state: the bonding changes are not in step, so n_TS is a weighted mean of channels at different progress.
 
 Balance says whether the bonds move together. It is not a test of Hammond's postulate, which compares n_TS with the Leffler alpha from the energies.
+
+Progress outside 0 to 100%: the breaking bonds reach 105% at path point 9. This is not an error. A progress value is a ratio of bond-order changes, and a bond order can pass its product value on the way (a broken bond that turns more antibonding than it is in the product). Read such a value as past the product value, not as a percentage done.
 
 Hammond-Leffler test: not passed. n_TS = 0.55 is later than the Leffler alpha = 0.21 by 0.34.
 

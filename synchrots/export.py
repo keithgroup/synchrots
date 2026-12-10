@@ -201,6 +201,18 @@ def _draw_map(ax, D):
     ax.text(0.97, 0.05, "forming runs ahead", color=_COL["forming"], fontsize=7.5, ha="right", transform=ax.transAxes)
     lo = min(0, min(nf), min(nb)) - 0.04
     hi = max(1, max(nf), max(nb)) + 0.04
+    # outside the unit square a bond order has passed its product value (above 1) or moved away from it (below 0)
+    ax.plot([0, 1, 1, 0, 0], [0, 0, 1, 1, 0], color=_COL["mute"], lw=0.6)
+    if max(nb) > 1.02:
+        ax.axhspan(1, hi, color=_COL["mute"], alpha=0.09, lw=0)
+        ax.text(0.03, 1.0 + 0.012, f"past the product value (up to {_pct(max(nb))})", color=_COL["mute"], fontsize=6.5,
+                va="bottom")
+    if min(nb) < -0.02:
+        ax.axhspan(lo, 0, color=_COL["mute"], alpha=0.09, lw=0)
+    if max(nf) > 1.02:
+        ax.axvspan(1, hi, color=_COL["mute"], alpha=0.09, lw=0)
+    if min(nf) < -0.02:
+        ax.axvspan(lo, 0, color=_COL["mute"], alpha=0.09, lw=0)
     ax.set_xlim(lo, hi)
     ax.set_ylim(lo, hi)
     ax.set_aspect("equal")
@@ -214,7 +226,9 @@ def _draw_bars(ax, D, tracked):
     y = range(len(bs))
     ax.barh(y, [b["contrib"] for b in bs], color=[_COL[b["kind"]] for b in bs], height=0.62)
     for k, b in enumerate(bs):
-        note = "no net change" if b["kind"] == "same" else f"{_pct(b['ratio'])} done"
+        r_ = b["ratio"]
+        note = ("no net change" if b["kind"] == "same" else f"{_pct(r_)}, past product" if r_ is not None and r_ > 1.005
+                else f"{_pct(r_)}, behind reactant" if r_ is not None and r_ < -0.005 else f"{_pct(r_)} done")
         ax.annotate(f"{b['contrib']:.2f}  ({note})", (max(b["contrib"], 0), k), xytext=(4, 0),
                     textcoords="offset points", va="center", fontsize=7.5, annotation_clip=False)
     ax.set_yticks(list(y))
@@ -370,6 +384,26 @@ def _fb(S):
     return S.get("fb_imbalance", S.get("asynchronicity"))
 
 
+def _outside_line(D):
+    """One sentence when a forming or breaking progress leaves the range 0 to 1 somewhere on the path."""
+    F, hit = D["frames"], []
+    for key, name in (("nf", "forming"), ("nb", "breaking")):
+        v = [(f.get(key), i) for i, f in enumerate(F) if f.get(key) is not None]
+        if not v:
+            continue
+        top, bot = max(v), min(v)
+        where = lambda i: "the transition state" if i == D["ts"] else f"path point {F[i]['name']}"
+        if top[0] > 1.02:
+            hit.append(f"the {name} bonds reach {_pct(top[0])} at {where(top[1])}")
+        if bot[0] < -0.02:
+            hit.append(f"the {name} bonds reach {_pct(bot[0])} at {where(bot[1])}")
+    if not hit:
+        return ""
+    return ("Progress outside 0 to 100%: " + "; ".join(hit) + ". This is not an error. A progress value is a ratio of "
+            "bond-order changes, and a bond order can pass its product value on the way (a broken bond that turns more "
+            "antibonding than it is in the product). Read such a value as past the product value, not as a percentage done.")
+
+
 def _hammond_line(D):
     """One sentence on the Hammond-Leffler test, or '' without a Leffler alpha."""
     En = D.get("energy") or {}
@@ -495,6 +529,8 @@ def write_markdown(D, path, html_name=None):
     bonds = Sm.get("reason") == "bonds" or (Sm.get("reason") is None and Sm.get("verdict") == "imbalanced"
                                             and (Sm.get("range") or 0) <= 0.1)
     L += ["", _BONDS if bonds else _VERDICT.get(Sm.get("verdict"), ""), "", _NOT_HAMMOND, ""]
+    if _outside_line(D):
+        L += [_outside_line(D), ""]
     for extra in (_hammond_line(D), _mpv_line(D)):
         if extra:
             L += [extra, ""]

@@ -833,3 +833,22 @@ def test_identity_needs_the_same_species_not_only_the_same_bond_orders():
         return R, P, el
     R, P, el = sn2("Cl", "Cl"); assert synchrots.same_species(R, P, elements=el)
     R, P, el = sn2("Cl", "Br"); assert not synchrots.same_species(R, P, elements=el)
+
+
+def test_progress_outside_zero_to_one_is_named_not_hidden():
+    """A breaking bond that turns more antibonding on the way than in the product gives a progress above 1."""
+    from synchrots.report import build_report_from_matrices
+    from synchrots.export import report_data, _outside_line
+    def mat(ab, bc):
+        M = np.zeros((3, 3)); M[0, 1] = M[1, 0] = ab; M[1, 2] = M[2, 1] = bc
+        return M
+    pts = [{"bo": mat(0.80, 0.00), "name": "R"}, {"bo": mat(-0.10, 0.30), "name": "TS"}, {"bo": mat(-0.02, 0.80), "name": "P"}]
+    html = build_report_from_matrices(["H1", "C2", "C3"], pts)
+    d = report_data(html)
+    assert d["frames"][1]["nb"] > 1.05                     # not clipped
+    assert 0.0 < d["summary"]["n_ts"] < 1.0
+    assert "past the product value" in html and "OUT=" in html
+    line = _outside_line(d)
+    assert "breaking bonds reach" in line and "transition state" in line
+    assert _outside_line(report_data(build_report_from_matrices(
+        ["H1", "C2", "C3"], [pts[0], {"bo": mat(0.4, 0.4), "name": "TS"}, pts[2]]))) == ""
